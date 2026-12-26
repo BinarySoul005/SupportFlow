@@ -23,6 +23,7 @@ Order of authority: the user's latest message, this file, then for task order an
 - After 3 failed attempts at the same problem, stop, show the error and give your best two hypotheses.
 
 ## Never do this
+- Never add Freebuff co-author, generated-by or similar attribution lines to commits.
 - Never weaken, skip or delete a test, lint rule, type check or security control to get green.
 - No `any`, `@ts-ignore`, `eslint-disable`, empty `catch`, or casting to silence errors.
 - No TODOs, stubs, mock data, fake buttons or "coming soon" in finished work.
