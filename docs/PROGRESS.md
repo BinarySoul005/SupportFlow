@@ -48,13 +48,15 @@ Check a box only when all its acceptance criteria pass.
 - [ ] T-604
 
 ## Notes from the last session
-- T-001: monorepo created at the repository root, and docs moved to `docs/`. Task-file checks pass: frozen install, `pnpm verify`, and the deliberate `any` lint failure. T-001 is not checked because the WSL2 fresh-clone criterion is NOT VERIFIED in this Linux workspace.
+- T-001: monorepo created at the repository root, and docs moved to `docs/`. Task-file checks pass: frozen install, `pnpm verify`, and the deliberate `any` lint failure. WSL2 remains NOT VERIFIED and is never recorded as PASS. The WSL2 platform check is replaced by the GitHub Actions clean-install check: Node from `.nvmrc`, pinned pnpm, `pnpm install --frozen-lockfile`, and `pnpm verify`. T-001 stays unchecked until that run passes.
 - Versions: Node v24.22.1 (machine), .nvmrc 24, pnpm 12.30.1 via corepack, Turborepo 2.11.17, TypeScript 6.0.3, ESLint 10.17.0, @eslint/js 10.0.1, typescript-eslint 8.77.0, Prettier 3.10.3, Vitest 5.1.2.
 - TypeScript is pinned to 6.0.3 because typescript-eslint 8.77.0 supports TypeScript below 6.1.0. The latest release is 7.1.2.
-- Docker is not installed. T-002 cannot run until Docker is available.
+- Docker is not installed in this sandbox. T-002 will provide a native service script here; the T-002 Compose file will be verified in GitHub Actions.
 - pnpm is not on PATH. Checks use `corepack pnpm`; the root scripts do not call pnpm recursively.
 - Turbo 2.11 shared worktree cache points at `/workspace/.turbo/cache` in this workspace and fails there. Scripts pass `--cache-dir=.turbo/cache`.
-- No test files exist yet. The test step uses `vitest run --passWithNoTests`; T-005 adds the real harness and CI.
+- `.github/workflows/ci.yml` is a minimal part of T-005. It runs on every push and pull request with Node from `.nvmrc`, the pinned pnpm, `pnpm install --frozen-lockfile`, and `pnpm verify`.
+- T-005 still has remaining work: Vitest unit and integration harness, Testcontainers, Playwright, integration tests in CI, dependency audit, and secret scan.
+- No test files exist yet. The test step uses `vitest run --passWithNoTests`; T-005 adds the real harness.
 
 ## Version 1.x
 - [ ] T-701
