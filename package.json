@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=24"
   },
+  "pnpm": {
+    "ignoredBuiltDependencies": ["@scarf/scarf"]
+  },
   "scripts": {
     "build": "turbo run build --cache-dir=.turbo/cache",
     "lint": "eslint .",
