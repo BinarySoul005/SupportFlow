@@ -56,6 +56,7 @@ Check a box only when all its acceptance criteria pass.
 - Turbo 2.11 shared worktree cache points at `/workspace/.turbo/cache` in this workspace and fails there. Scripts pass `--cache-dir=.turbo/cache`.
 - `.github/workflows/ci.yml` is a minimal part of T-005. It runs on every push and pull request with Node from `.nvmrc`, the pinned pnpm, `pnpm install --frozen-lockfile`, and `pnpm verify`.
 - T-005 still has remaining work: Vitest unit and integration harness, Testcontainers, Playwright, integration tests in CI, dependency audit, and secret scan.
+- T-002 in progress: Compose file at `infra/compose/dev.yml` (postgres:16.16, redis:7.0.15, axllent/mailpit:v1.35.1), native script `scripts/dev-services.sh` with SHA-256 verification, reset scripts, ADR-0001, and a `compose-smoke` CI job. Native smoke passed: a database row and a Redis key survived service restart. Compose not verified locally (no Docker); awaiting green CI run. T-002 stays unchecked.
 - No test files exist yet. The test step uses `vitest run --passWithNoTests`; T-005 adds the real harness.
 
 ## Version 1.x
