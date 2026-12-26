@@ -2,7 +2,7 @@
 Check a box only when all its acceptance criteria pass.
 
 ## M0 Foundation
-- [ ] T-001
+- [x] T-001
 - [ ] T-002
 - [ ] T-003
 - [ ] T-004
@@ -48,7 +48,7 @@ Check a box only when all its acceptance criteria pass.
 - [ ] T-604
 
 ## Notes from the last session
-- T-001: monorepo created at the repository root, and docs moved to `docs/`. Task-file checks pass: frozen install, `pnpm verify`, and the deliberate `any` lint failure. WSL2 remains NOT VERIFIED and is never recorded as PASS. The WSL2 platform check is replaced by the GitHub Actions clean-install check: Node from `.nvmrc`, pinned pnpm, `pnpm install --frozen-lockfile`, and `pnpm verify`. T-001 stays unchecked until that run passes.
+- T-001: monorepo created at the repository root, and docs moved to `docs/`. Task-file checks pass: frozen install, `pnpm verify`, and the deliberate `any` lint failure. WSL2 remains NOT VERIFIED and is never recorded as PASS. The WSL2 platform check is replaced by the GitHub Actions clean-install check: Node from `.nvmrc`, pinned pnpm, `pnpm install --frozen-lockfile`, and `pnpm verify`. The GitHub Actions clean-install run passed. T-001 is checked.
 - Versions: Node v24.22.1 (machine), .nvmrc 24, pnpm 12.30.1 via corepack, Turborepo 2.11.17, TypeScript 6.0.3, ESLint 10.17.0, @eslint/js 10.0.1, typescript-eslint 8.77.0, Prettier 3.10.3, Vitest 5.1.2.
 - TypeScript is pinned to 6.0.3 because typescript-eslint 8.77.0 supports TypeScript below 6.1.0. The latest release is 7.1.2.
 - Docker is not installed in this sandbox. T-002 will provide a native service script here; the T-002 Compose file will be verified in GitHub Actions.
