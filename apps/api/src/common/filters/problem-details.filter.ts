@@ -31,14 +31,14 @@ export class ProblemDetailsFilter implements ExceptionFilter {
 
     const errors =
       exception instanceof HttpException
-        ? (exception.getResponse() as { message?: unknown })?.message
+        ? (exception.getResponse() as { message?: unknown }).message
         : undefined;
 
     const problem: ProblemDetails = {
       type: "about:blank",
       title: message,
       status,
-      code: `HTTP_${status}`,
+      code: `HTTP_${String(status)}`,
       detail: message,
       errors: Array.isArray(errors) ? errors : [],
       requestId: request.headers["x-request-id"] as string | undefined,

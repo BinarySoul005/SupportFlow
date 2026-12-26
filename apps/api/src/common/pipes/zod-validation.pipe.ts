@@ -1,11 +1,11 @@
 import { BadRequestException } from "@nestjs/common";
-import type { ArgumentMetadata, PipeTransform } from "@nestjs/common";
-import type { ZodSchema } from "zod";
+import type { PipeTransform } from "@nestjs/common";
+import type { ZodType } from "zod";
 
 export class ZodValidationPipe implements PipeTransform {
-  constructor(private readonly schema: ZodSchema) {}
+  constructor(private readonly schema: ZodType) {}
 
-  transform(value: unknown, _metadata: ArgumentMetadata): unknown {
+  transform(value: unknown): unknown {
     const result = this.schema.safeParse(value);
     if (!result.success) {
       throw new BadRequestException({
