@@ -48,8 +48,8 @@ Check a box only when all its acceptance criteria pass.
 - [ ] T-604
 
 ## Notes from the last session
-- T-001: monorepo created at the repository root. Task-file checks pass: frozen install, `pnpm verify`, and the deliberate `any` lint failure. T-001 is not checked because the WSL2 fresh-clone criterion is NOT VERIFIED in this Linux workspace.
-- Versions: Node v24.22.1 (machine), .nvmrc 26 (current LTS v26.15.1), pnpm 12.30.1 via corepack, Turborepo 2.11.17, TypeScript 6.0.3, ESLint 10.17.0, @eslint/js 10.0.1, typescript-eslint 8.77.0, Prettier 3.10.3, Vitest 5.1.2.
+- T-001: monorepo created at the repository root, and docs moved to `docs/`. Task-file checks pass: frozen install, `pnpm verify`, and the deliberate `any` lint failure. T-001 is not checked because the WSL2 fresh-clone criterion is NOT VERIFIED in this Linux workspace.
+- Versions: Node v24.22.1 (machine), .nvmrc 24, pnpm 12.30.1 via corepack, Turborepo 2.11.17, TypeScript 6.0.3, ESLint 10.17.0, @eslint/js 10.0.1, typescript-eslint 8.77.0, Prettier 3.10.3, Vitest 5.1.2.
 - TypeScript is pinned to 6.0.3 because typescript-eslint 8.77.0 supports TypeScript below 6.1.0. The latest release is 7.1.2.
 - Docker is not installed. T-002 cannot run until Docker is available.
 - pnpm is not on PATH. Checks use `corepack pnpm`; the root scripts do not call pnpm recursively.
