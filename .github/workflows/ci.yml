@@ -19,3 +19,34 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Start Compose services
+        run: docker compose -f infra/compose/dev.yml up -d --wait
+      - name: Write smoke data
+        run: |
+          docker compose -f infra/compose/dev.yml exec -T postgres \
+            psql -U supportflow -d supportflow -v ON_ERROR_STOP=1 \
+            -c "CREATE TABLE IF NOT EXISTS _supportflow_smoke (id integer PRIMARY KEY, value text NOT NULL);"
+          docker compose -f infra/compose/dev.yml exec -T postgres \
+            psql -U supportflow -d supportflow -v ON_ERROR_STOP=1 \
+            -c "INSERT INTO _supportflow_smoke (id, value) VALUES (1, 'hello') ON CONFLICT (id) DO UPDATE SET value = 'hello';"
+          docker compose -f infra/compose/dev.yml exec -T redis redis-cli SET supportflow:smoke hello
+      - name: Restart services
+        run: docker compose -f infra/compose/dev.yml restart
+      - name: Wait for services after restart
+        run: docker compose -f infra/compose/dev.yml up -d --wait
+      - name: Verify smoke data survived
+        run: |
+          row="$(docker compose -f infra/compose/dev.yml exec -T postgres psql -U supportflow -d supportflow -tAc "SELECT value FROM _supportflow_smoke WHERE id = 1;")"
+          echo "database row: $row"
+          test "$row" = "hello"
+          key="$(docker compose -f infra/compose/dev.yml exec -T redis redis-cli GET supportflow:smoke)"
+          echo "redis key: $key"
+          test "$key" = "hello"
+      - name: Stop services and remove volumes
+        if: always()
+        run: docker compose -f infra/compose/dev.yml down -v --remove-orphans
