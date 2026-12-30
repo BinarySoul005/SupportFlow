@@ -58,6 +58,7 @@ Check a box only when all its acceptance criteria pass.
 - T-005 still has remaining work: Vitest unit and integration harness, Testcontainers, Playwright, integration tests in CI, dependency audit, and secret scan.
 - T-002: Compose file at `infra/compose/dev.yml` (postgres:16.16, redis:7.0.15, axllent/mailpit:v1.35.1), native script `scripts/dev-services.sh` with SHA-256 verification, reset scripts, ADR-0001, and a `compose-smoke` CI job. Native smoke passed: a database row and a Redis key survived service restart. Compose verified in CI: run 51891005236 success. T-002 checked.
 - No test files exist yet. The test step uses `vitest run --passWithNoTests`; T-005 adds the real harness.
+- T-003: NestJS 12.7.6 API skeleton in `apps/api` (Zod env validation, request-id middleware, problem-details filter, Zod validation pipe, `/health/live`, `/health/ready`, OpenAPI at `/docs`). Local `pnpm verify` passed. CI run 51892305198 passed (`verify` and `compose-smoke`). Merged to `main` as 8b503aff. T-003 stays unchecked: no tests yet for missing env, invalid body and ready 503; `/health/ready` does not check the database yet; logs are not structured with redaction.
 
 ## Version 1.x
 - [ ] T-701
