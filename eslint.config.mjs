@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/.turbo/**',
       '**/coverage/**',
+      '**/generated/**',
       'supportflow-agent-pack/**',
     ],
   },

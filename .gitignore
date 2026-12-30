@@ -10,3 +10,4 @@ playwright-report/
 test-results/
 .tools/
 .local/
+packages/database/src/generated/

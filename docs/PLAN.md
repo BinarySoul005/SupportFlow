@@ -408,9 +408,10 @@ Add each index with its query and keep the `EXPLAIN (ANALYZE, BUFFERS)` output. 
 1. A guard resolves the membership and stores the tenant context in request-scoped `AsyncLocalStorage`.
 2. All tenant queries go through `withTenant()`, which opens a transaction and runs `set_config('app.org_id', …, true)`. The setting ends with the transaction, so pooled connections cannot leak it.
 3. Each tenant table has `ENABLE` and `FORCE ROW LEVEL SECURITY` with `USING` and `WITH CHECK` on `organization_id`. A missing setting returns no rows.
-4. Roles: `sf_migrator` owns the schema; `sf_app` is neither owner nor `BYPASSRLS`; `sf_system` is limited to cross-tenant jobs (outbox relay, SLA scan) with grants on named tables only.
-5. Lookups that happen before the tenant is known (memberships of a user, API key by prefix, widget by public key, invitation by token) use narrow `SECURITY DEFINER` functions.
-6. `users`, `sessions` and `auth_tokens` are global and reachable only from the auth module.
+4. `organizations` is a tenant table too. It has `ENABLE` and `FORCE ROW LEVEL SECURITY` with `USING` and `WITH CHECK` on `id = NULLIF(current_setting('app.org_id', true), '')::uuid`. Create a new organization and seed its rows inside `withTenant(itsNewId)`. Seed scripts also use tenant context. No role has `BYPASSRLS`: `FORCE RLS` applies to `sf_migrator` as well.
+5. Roles: `sf_migrator` owns the schema; `sf_app` is neither owner nor `BYPASSRLS`; `sf_system` is limited to cross-tenant jobs (outbox relay, SLA scan) with grants on named tables only.
+6. Lookups that happen before the tenant is known (memberships of a user, API key by prefix, widget by public key, invitation by token) use narrow `SECURITY DEFINER` functions.
+7. `users`, `sessions` and `auth_tokens` are global and reachable only from the auth module.
 
 A worker job carries `organizationId` and sets the same context. A CI test lists every table with `organization_id` and fails if RLS is missing.
 

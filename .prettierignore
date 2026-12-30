@@ -1,6 +1,2 @@
-node_modules
-dist
-.turbo
-coverage
 pnpm-lock.yaml
-supportflow-agent-pack
+packages/database/src/generated/

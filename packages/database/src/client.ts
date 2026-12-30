@@ -1,0 +1,46 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client.js';
+import type { Prisma } from './generated/prisma/client.js';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TRANSACTION_TIMEOUT_MS = 10000;
+
+export type TenantTransaction = Prisma.TransactionClient;
+
+function assertUuid(value: string): void {
+  if (!UUID_PATTERN.test(value)) {
+    throw new Error('Invalid organization id');
+  }
+}
+
+export class Database {
+  private readonly client: PrismaClient;
+
+  constructor(connectionString: string) {
+    this.client = new PrismaClient({
+      adapter: new PrismaPg({ connectionString, max: 10 }),
+    });
+  }
+
+  async withTenant<T>(
+    organizationId: string,
+    callback: (tx: TenantTransaction) => Promise<T>,
+  ): Promise<T> {
+    assertUuid(organizationId);
+    return this.client.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.org_id', ${organizationId}, true)`;
+        return callback(tx);
+      },
+      { maxWait: TRANSACTION_TIMEOUT_MS, timeout: TRANSACTION_TIMEOUT_MS },
+    );
+  }
+
+  async close(): Promise<void> {
+    await this.client.$disconnect();
+  }
+}
+
+export function createDatabase(connectionString: string): Database {
+  return new Database(connectionString);
+}
