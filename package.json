@@ -13,12 +13,12 @@
   },
   "scripts": {
     "build": "turbo run build --cache-dir=.turbo/cache",
-    "lint": "eslint .",
+    "lint": "tsc -p packages/contracts/tsconfig.json && eslint .",
     "typecheck": "turbo run typecheck --cache-dir=.turbo/cache",
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "eslint . && turbo run typecheck --cache-dir=.turbo/cache && vitest run && turbo run build --cache-dir=.turbo/cache"
+    "verify": "tsc -p packages/contracts/tsconfig.json && eslint . && turbo run typecheck --cache-dir=.turbo/cache && vitest run && turbo run build --cache-dir=.turbo/cache"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
