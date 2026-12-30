@@ -4,7 +4,7 @@ Check a box only when all its acceptance criteria pass.
 ## M0 Foundation
 - [x] T-001
 - [x] T-002
-- [ ] T-003
+- [x] T-003
 - [ ] T-004
 - [ ] T-005
 - [ ] T-006
@@ -59,7 +59,7 @@ Check a box only when all its acceptance criteria pass.
 - T-002: Compose file at `infra/compose/dev.yml` (postgres:16.16, redis:7.0.15, axllent/mailpit:v1.35.1), native script `scripts/dev-services.sh` with SHA-256 verification, reset scripts, ADR-0001, and a `compose-smoke` CI job. Native smoke passed: a database row and a Redis key survived service restart. Compose verified in CI: run 51891005236 success. T-002 checked.
 - No test files exist yet. The test step uses `vitest run --passWithNoTests`; T-005 adds the real harness.
 - T-003: NestJS 12.7.6 API skeleton in `apps/api` (Zod env validation, request-id middleware, problem-details filter, Zod validation pipe, `/health/live`, `/health/ready`, OpenAPI at `/docs`). Local `pnpm verify` passed. CI run 51892305198 passed (`verify` and `compose-smoke`). Merged to `main` as 8b503aff. T-003 stays unchecked: no tests yet for missing env, invalid body and ready 503; `/health/ready` does not check the database yet; logs are not structured with redaction.
-- T-003 finish work is on branch `feature/t-003-complete` and is not merged. It adds the `pg` readiness query with a 2 s timeout, JSON logs with request id and redaction, OpenAPI schemas from `@supportflow/contracts`, Vitest with SWC tests, and a PostgreSQL 16.16 service in the CI `verify` job. T-003 stays unchecked until CI is green and the user approves the merge.
+- T-003 finish work on branch `feature/t-003-complete`: `pg` readiness query with a 2 s timeout, JSON logs with request id and redaction, OpenAPI schemas from `@supportflow/contracts`, Vitest with SWC tests, and a PostgreSQL 16.16 service in the CI `verify` job. The first CI run (52682465147) failed because `packages/contracts/dist` did not exist at lint time on a fresh checkout; the fix builds contracts before lint. CI run 52683004194 passed (`verify` and `compose-smoke`). T-003 checked.
 
 ## Version 1.x
 - [ ] T-701
