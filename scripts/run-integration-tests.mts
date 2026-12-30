@@ -19,6 +19,17 @@ function runIntegrationTests(env: NodeJS.ProcessEnv): void {
 }
 
 async function main(): Promise<void> {
+  run(
+    process.execPath,
+    [
+      path.join(ROOT, 'node_modules/prisma/build/index.js'),
+      'generate',
+      '--config',
+      path.join(ROOT, 'packages/database/prisma.config.ts'),
+    ],
+    process.env,
+  );
+
   const existingDatabaseUrl = process.env.TEST_DATABASE_URL;
   if (existingDatabaseUrl !== undefined && existingDatabaseUrl.length > 0) {
     runIntegrationTests(process.env);
