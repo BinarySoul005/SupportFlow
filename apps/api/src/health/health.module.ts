@@ -4,8 +4,4 @@ import { HealthController } from "./health.controller.js";
 @Module({
   controllers: [HealthController],
 })
-export class HealthModule {
-  describe(): string {
-    return "health";
-  }
-}
+export class HealthModule {}
