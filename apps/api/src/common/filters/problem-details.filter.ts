@@ -1,6 +1,8 @@
-import { Catch, HttpException, HttpStatus } from "@nestjs/common";
-import type { ArgumentsHost, ExceptionFilter } from "@nestjs/common";
-import type { Request, Response } from "express";
+import { Catch, HttpException, HttpStatus, Inject } from '@nestjs/common';
+import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { APP_LOGGER } from '../logging/logger.js';
+import type { JsonLogger } from '../logging/logger.js';
 
 type ProblemDetails = {
   type: string;
@@ -9,39 +11,52 @@ type ProblemDetails = {
   code: string;
   detail: string;
   errors: unknown[];
-  requestId: string | undefined;
+  requestId: string | null;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
 
 @Catch()
 export class ProblemDetailsFilter implements ExceptionFilter {
+  constructor(@Inject(APP_LOGGER) private readonly logger: JsonLogger) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
     const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+      exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+
+    const payload = exception instanceof HttpException ? exception.getResponse() : undefined;
 
     const message =
-      exception instanceof HttpException
-        ? exception.message
-        : "Internal server error";
+      exception instanceof HttpException ? exception.message : 'Internal server error';
 
-    const errors =
-      exception instanceof HttpException
-        ? (exception.getResponse() as { message?: unknown }).message
-        : undefined;
+    const code =
+      isRecord(payload) && typeof payload.code === 'string'
+        ? payload.code
+        : `HTTP_${String(status)}`;
+
+    const errors = isRecord(payload) && Array.isArray(payload.errors) ? payload.errors : [];
+
+    if (!(exception instanceof HttpException)) {
+      this.logger.error(exception, 'ProblemDetailsFilter');
+    }
+
+    const requestIdHeader = request.headers['x-request-id'];
+    const requestId = typeof requestIdHeader === 'string' ? requestIdHeader : null;
 
     const problem: ProblemDetails = {
-      type: "about:blank",
+      type: 'about:blank',
       title: message,
       status,
-      code: `HTTP_${String(status)}`,
+      code,
       detail: message,
-      errors: Array.isArray(errors) ? errors : [],
-      requestId: request.headers["x-request-id"] as string | undefined,
+      errors,
+      requestId,
     };
 
     response.status(status).json(problem);

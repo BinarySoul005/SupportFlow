@@ -23,6 +23,7 @@ Order of authority: the user's latest message, this file, then for task order an
 - After 3 failed attempts at the same problem, stop, show the error and give your best two hypotheses.
 
 ## Never do this
+- Never merge into main until every acceptance criterion is PASS, CI is green and the user approves.
 - Never add Freebuff co-author, generated-by or similar attribution lines to commits.
 - Never weaken, skip or delete a test, lint rule, type check or security control to get green.
 - No `any`, `@ts-ignore`, `eslint-disable`, empty `catch`, or casting to silence errors.

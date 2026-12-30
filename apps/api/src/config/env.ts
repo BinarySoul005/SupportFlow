@@ -1,11 +1,17 @@
-import { z } from "zod";
+import { z } from 'zod';
+
+const postgresUrlSchema = z
+  .url()
+  .refine((value) => value.startsWith('postgresql://') || value.startsWith('postgres://'), {
+    error: 'DATABASE_URL must be a PostgreSQL connection string',
+  });
 
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.url().optional(),
+  DATABASE_URL: postgresUrlSchema,
   REDIS_URL: z.url().optional(),
-  SMTP_HOST: z.string().default("localhost"),
+  SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
 });
 

@@ -1,25 +1,10 @@
-import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
-import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
-import { AppModule } from "./app.module.js";
-import { loadEnv } from "./config/env.js";
+import 'reflect-metadata';
+import { start } from './bootstrap.js';
+import { JsonLogger } from './common/logging/logger.js';
 
-async function bootstrap(): Promise<void> {
-  const env = loadEnv();
-  const app = await NestFactory.create(AppModule);
+const logger = new JsonLogger();
 
-  const config = new DocumentBuilder()
-    .setTitle("SupportFlow API")
-    .setDescription("SupportFlow REST API")
-    .setVersion("0.0.0")
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup("docs", app, document);
-
-  await app.listen(env.PORT);
-}
-
-bootstrap().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
+start(process.env, logger).catch((error: unknown) => {
+  logger.error(error, 'Bootstrap');
+  process.exitCode = 1;
 });
