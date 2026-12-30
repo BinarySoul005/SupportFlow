@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabase } from '../src/client.js';
-import type { Database } from '../src/client.js';
+import { createDatabase } from '../../src/client.js';
+import type { Database } from '../../src/client.js';
 
 const appDatabaseUrl =
   process.env.APP_DATABASE_URL ??

@@ -1,8 +1,8 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/bootstrap.js';
-import { JsonLogger } from '../src/common/logging/logger.js';
-import { envFor, unreachableDatabaseUrl } from './helpers.js';
+import { createApp } from '../../src/bootstrap.js';
+import { JsonLogger } from '../../src/common/logging/logger.js';
+import { envFor, unreachableDatabaseUrl } from '../helpers.js';
 
 function parseJson(text: string): unknown {
   return JSON.parse(text);

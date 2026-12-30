@@ -1,9 +1,9 @@
 import { healthStatusSchema, problemDetailsSchema } from '@supportflow/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/bootstrap.js';
-import { JsonLogger } from '../src/common/logging/logger.js';
-import { envFor, testDatabaseUrl, unreachableDatabaseUrl } from './helpers.js';
+import { createApp } from '../../src/bootstrap.js';
+import { JsonLogger } from '../../src/common/logging/logger.js';
+import { envFor, testDatabaseUrl, unreachableDatabaseUrl } from '../helpers.js';
 
 const silentLogger = new JsonLogger(() => {});
 

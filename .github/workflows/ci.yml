@@ -32,21 +32,90 @@ jobs:
       SF_MIGRATOR_PASSWORD: sf_migrator_ci
       SF_APP_PASSWORD: sf_app_ci
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level=high
+      - run: pnpm --filter @supportflow/database run db:bootstrap
+      - run: pnpm --filter @supportflow/database run db:migrate
+      - run: pnpm verify
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:integration
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_USER: supportflow
+          POSTGRES_PASSWORD: supportflow
+          POSTGRES_DB: supportflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supportflow -d supportflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ADMIN_DATABASE_URL: postgresql://supportflow:supportflow@localhost:5432/supportflow
+      MIGRATION_DATABASE_URL: postgresql://sf_migrator:sf_migrator_ci@localhost:5432/supportflow
+      APP_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
+      TEST_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
+      SF_MIGRATOR_PASSWORD: sf_migrator_ci
+      SF_APP_PASSWORD: sf_app_ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @supportflow/database run db:bootstrap
       - run: pnpm --filter @supportflow/database run db:migrate
-      - run: pnpm verify
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+
+  security:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/gitleaks
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp/gitleaks
+          sudo install -m 755 /tmp/gitleaks/gitleaks /usr/local/bin/gitleaks
+      - name: Scan Git history for secrets
+        run: gitleaks git --redact --verbose .
 
   compose-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Start Compose services
         run: docker compose -f infra/compose/dev.yml up -d --wait
       - name: Write smoke data
@@ -70,6 +139,13 @@ jobs:
           key="$(docker compose -f infra/compose/dev.yml exec -T redis redis-cli GET supportflow:smoke)"
           echo "redis key: $key"
           test "$key" = "hello"
+      - name: Clean up smoke data
+        if: always()
+        run: |
+          docker compose -f infra/compose/dev.yml exec -T postgres \
+            psql -U supportflow -d supportflow -v ON_ERROR_STOP=1 \
+            -c "DROP TABLE IF EXISTS _supportflow_smoke;"
+          docker compose -f infra/compose/dev.yml exec -T redis redis-cli DEL supportflow:smoke
       - name: Stop services and remove volumes
         if: always()
         run: docker compose -f infra/compose/dev.yml down -v --remove-orphans

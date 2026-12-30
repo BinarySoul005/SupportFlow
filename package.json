@@ -2,6 +2,7 @@
   "name": "supportflow",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=24"
@@ -15,18 +16,26 @@
     "build": "turbo run build --cache-dir=.turbo/cache",
     "prisma:generate": "prisma generate --config packages/database/prisma.config.ts",
     "lint": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/contracts/tsconfig.json && eslint .",
-    "typecheck": "turbo run typecheck --cache-dir=.turbo/cache",
+    "typecheck": "tsc -p tsconfig.json --noEmit && turbo run typecheck --cache-dir=.turbo/cache",
     "test": "prisma generate --config packages/database/prisma.config.ts && vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:api": "vitest run --project api",
+    "test:integration": "node scripts/run-integration-tests.mts",
+    "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/contracts/tsconfig.json && eslint . && turbo run typecheck --cache-dir=.turbo/cache && vitest run && turbo run build --cache-dir=.turbo/cache"
+    "verify": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/contracts/tsconfig.json && eslint . && tsc -p tsconfig.json --noEmit && turbo run typecheck --cache-dir=.turbo/cache && vitest run && turbo run build --cache-dir=.turbo/cache"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@swc/core": "1.16.32",
+    "@testcontainers/postgresql": "12.2.4",
+    "@types/node": "24.10.4",
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "prisma": "7.10.1",
+    "testcontainers": "12.2.4",
     "turbo": "2.11.17",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",

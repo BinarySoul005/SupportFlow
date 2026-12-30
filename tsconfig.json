@@ -2,9 +2,19 @@
   "extends": "./packages/config/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "declaration": false,
     "declarationMap": false,
     "sourceMap": false
   },
-  "include": ["vitest.config.mts"]
+  "include": [
+    "vitest.config.mts",
+    "vitest.shared.mts",
+    "vitest.unit.config.mts",
+    "vitest.api.config.mts",
+    "vitest.integration.config.mts",
+    "playwright.config.ts",
+    "e2e",
+    "scripts"
+  ]
 }

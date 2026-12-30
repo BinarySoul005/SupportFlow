@@ -7,10 +7,10 @@ import { healthStatusSchema, problemDetailsSchema } from '@supportflow/contracts
 import type { HealthStatus } from '@supportflow/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { AppModule } from '../src/app.module.js';
-import { JsonLogger } from '../src/common/logging/logger.js';
-import { ZodValidationPipe } from '../src/common/pipes/zod-validation.pipe.js';
-import { envFor, unreachableDatabaseUrl } from './helpers.js';
+import { AppModule } from '../../src/app.module.js';
+import { JsonLogger } from '../../src/common/logging/logger.js';
+import { ZodValidationPipe } from '../../src/common/pipes/zod-validation.pipe.js';
+import { envFor, unreachableDatabaseUrl } from '../helpers.js';
 
 @Controller('probe')
 class ProbeController {

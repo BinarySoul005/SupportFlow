@@ -1,9 +1,9 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/bootstrap.js';
-import { JsonLogger } from '../src/common/logging/logger.js';
-import { runWithRequestId } from '../src/common/logging/request-context.js';
-import { envFor, unreachableDatabaseUrl } from './helpers.js';
+import { createApp } from '../../src/bootstrap.js';
+import { JsonLogger } from '../../src/common/logging/logger.js';
+import { runWithRequestId } from '../../src/common/logging/request-context.js';
+import { envFor, unreachableDatabaseUrl } from '../helpers.js';
 
 function parseLine(line: string): Record<string, unknown> {
   const value: unknown = JSON.parse(line);

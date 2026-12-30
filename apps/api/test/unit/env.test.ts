@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { loadEnv } from '../src/config/env.js';
-import { testDatabaseUrl } from './helpers.js';
+import { loadEnv } from '../../src/config/env.js';
+import { testDatabaseUrl } from '../helpers.js';
 
 describe('loadEnv', () => {
   it('fails when DATABASE_URL is missing', () => {
