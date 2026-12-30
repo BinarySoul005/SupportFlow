@@ -38,11 +38,12 @@ test('shows the error state and retries with the Check again button by keyboard'
   await page.route('**/health/live', (route) => route.abort());
   await page.goto('/');
 
-  const alert = page.getByRole('alert');
+  const panel = page.getByRole('region', { name: 'API health' });
+  const alert = panel.getByRole('alert');
   await expect(alert).toContainText('API health check failed.');
 
   await page.unroute('**/health/live');
-  const retry = page.getByRole('button', { name: 'Check again' });
+  const retry = panel.getByRole('button', { name: 'Check again' });
   await expect(retry).toBeEnabled();
 
   await page.keyboard.press('Tab');
