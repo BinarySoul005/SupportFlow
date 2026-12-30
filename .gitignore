@@ -2,12 +2,15 @@ node_modules/
 dist/
 .turbo/
 coverage/
+.next/
 .env
 .env.*
 !.env.example
 *.log
 playwright-report/
+playwright-screenshots/
 test-results/
+*.tsbuildinfo
 .tools/
 .local/
 packages/database/src/generated/

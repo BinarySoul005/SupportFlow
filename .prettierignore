@@ -1,2 +1,5 @@
 pnpm-lock.yaml
+.next/
+playwright-screenshots/
 packages/database/src/generated/
+apps/web/next-env.d.ts
