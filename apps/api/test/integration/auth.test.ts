@@ -283,6 +283,9 @@ async function fetchLatestToken(email: string): Promise<string | null> {
       if (res.ok) {
         const data = (await res.json()) as { messages?: Array<{ ID: string; To: Array<{ Address: string }> }> };
         const msgs = data.messages ?? [];
+        if (msgs.length > 0) {
+          console.error('DEBUG msgs:', msgs.length, JSON.stringify(msgs[0]?.To));
+        }
         // Take the most recent message first (Mailpit sorts newest first).
         for (const m of msgs) {
           const detail = await fetch(`${mailpitUrl}/api/v1/message/${m.ID}`);
