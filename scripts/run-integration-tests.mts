@@ -74,6 +74,7 @@ async function main(): Promise<void> {
       ...process.env,
       TEST_DATABASE_URL: appUrl,
       APP_DATABASE_URL: appUrl,
+      MIGRATION_DATABASE_URL: migratorUrl,
     });
   } finally {
     await container.stop();

@@ -108,6 +108,7 @@ Ranks match `docs/PLAN.md` section F. Status is what the repository enforces on 
 - Redis and Mailpit have no authentication in `infra/compose/dev.yml`. They are bound to `localhost`; production settings are planned in T-604.
 - Development Compose defaults (`POSTGRES_PASSWORD`, `SF_*_PASSWORD` in `.env.example`) are local values only. T-604 requires no default passwords outside the demo seed.
 - Rate limiting, CSP, security headers and origin checks are not built. Until T-102 and T-601, treat the API as reachable without abuse controls.
+- `POST /api/v1/auth/register` and `POST /api/v1/auth/resend-verification` are not rate limited until T-102 builds throttling; treat them as open to abuse until then.
 - The only isolation proof covers `organizations` and `tenant_test_items`. Every new tenant table needs the RLS coverage test from T-104 and its own isolation tests.
 - Lookup functions are planned, not built. Until T-104, no `SECURITY DEFINER` function exists, and none may be added without the `sf_lookup` design in `docs/adr/0010-lookup-role.md`.
 

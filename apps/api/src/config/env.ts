@@ -13,6 +13,11 @@ const envSchema = z.object({
   REDIS_URL: z.url().optional(),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_FROM: z.string().default('noreply@supportflow.local'),
+  ARGON2_MEMORY_COST: z.coerce.number().int().positive().default(19456),
+  ARGON2_TIME_COST: z.coerce.number().int().positive().default(2),
+  ARGON2_PARALLELISM: z.coerce.number().int().positive().default(1),
+  VERIFICATION_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(24),
 });
 
 export type Env = z.infer<typeof envSchema>;

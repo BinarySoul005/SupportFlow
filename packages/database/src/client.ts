@@ -14,10 +14,10 @@ function assertUuid(value: string): void {
 }
 
 export class Database {
-  private readonly client: PrismaClient;
+  readonly prisma: PrismaClient;
 
   constructor(connectionString: string) {
-    this.client = new PrismaClient({
+    this.prisma = new PrismaClient({
       adapter: new PrismaPg({ connectionString, max: 10 }),
     });
   }
@@ -27,7 +27,7 @@ export class Database {
     callback: (tx: TenantTransaction) => Promise<T>,
   ): Promise<T> {
     assertUuid(organizationId);
-    return this.client.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT set_config('app.org_id', ${organizationId}, true)`;
         return callback(tx);
@@ -37,7 +37,7 @@ export class Database {
   }
 
   async close(): Promise<void> {
-    await this.client.$disconnect();
+    await this.prisma.$disconnect();
   }
 }
 
