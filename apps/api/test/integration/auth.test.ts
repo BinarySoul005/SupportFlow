@@ -280,11 +280,13 @@ async function fetchLatestToken(email: string): Promise<string | null> {
     try {
       const mailpitUrl = process.env.MAILPIT_HTTP_URL ?? 'http://127.0.0.1:8025';
       const res = await fetch(`${mailpitUrl}/api/v1/messages`);
+      console.error('DEBUG fetch status:', res.status, 'url:', mailpitUrl);
       if (res.ok) {
         const data = (await res.json()) as { messages?: Array<{ ID: string; To: Array<{ Address: string }> }> };
         const msgs = data.messages ?? [];
+        console.error('DEBUG msgs count:', msgs.length);
         if (msgs.length > 0) {
-          console.error('DEBUG msgs:', msgs.length, JSON.stringify(msgs[0]?.To));
+          console.error('DEBUG first To:', JSON.stringify(msgs[0]?.To));
         }
         // Take the most recent message first (Mailpit sorts newest first).
         for (const m of msgs) {
