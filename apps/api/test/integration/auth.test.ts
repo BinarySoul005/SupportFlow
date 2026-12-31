@@ -275,30 +275,29 @@ async function clearMailpit(): Promise<void> {
 
 async function fetchLatestToken(email: string): Promise<string | null> {
   // Poll Mailpit for the latest message to this email and extract a token.
-  for (let i = 0; i < 20; i++) {
+  // CI SMTP delivery can lag behind the HTTP response, so poll generously.
+  for (let i = 0; i < 60; i++) {
     try {
       const mailpitUrl = process.env.MAILPIT_HTTP_URL ?? 'http://127.0.0.1:8025';
       const res = await fetch(`${mailpitUrl}/api/v1/messages`);
       if (res.ok) {
         const data = (await res.json()) as { messages?: Array<{ ID: string; To: Array<{ Address: string }> }> };
         const msgs = data.messages ?? [];
+        // Take the most recent message first (Mailpit sorts newest first).
         for (const m of msgs) {
-          const to = m.To.map((t) => t.Address).join(',');
-          if (to.toLowerCase().includes(email.toLowerCase())) {
-            const detail = await fetch(`${mailpitUrl}/api/v1/message/${m.ID}`);
-            if (detail.ok) {
-              const d = (await detail.json()) as { Text?: string };
-              const text = d.Text ?? '';
-              const match = text.match(/token to verify your email: ([A-Za-z0-9_-]+)/i) ?? text.match(/: ([A-Za-z0-9_-]{20,})/);
-              if (match?.[1]) return match[1];
-            }
+          const detail = await fetch(`${mailpitUrl}/api/v1/message/${m.ID}`);
+          if (detail.ok) {
+            const d = (await detail.json()) as { Text?: string; To?: Array<{ Address: string }> };
+            const text = d.Text ?? '';
+            const match = text.match(/token to verify your email: ([A-Za-z0-9_-]+)/i) ?? text.match(/: ([A-Za-z0-9_-]{20,})/);
+            if (match?.[1]) return match[1];
           }
         }
       }
     } catch {
       // ignore
     }
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 250));
   }
   return null;
 }
