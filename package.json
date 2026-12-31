@@ -15,7 +15,7 @@
   "scripts": {
     "build": "turbo run build --cache-dir=.turbo/cache",
     "prisma:generate": "prisma generate --config packages/database/prisma.config.ts",
-    "lint": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/contracts/tsconfig.json && eslint .",
+    "lint": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/database/tsconfig.build.json && tsc -p packages/contracts/tsconfig.json && eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && turbo run typecheck --cache-dir=.turbo/cache",
     "test": "prisma generate --config packages/database/prisma.config.ts && vitest run",
     "test:unit": "vitest run --project unit",
@@ -24,7 +24,7 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/contracts/tsconfig.json && eslint . && tsc -p tsconfig.json --noEmit && turbo run typecheck --cache-dir=.turbo/cache && vitest run && turbo run build --cache-dir=.turbo/cache"
+    "verify": "prisma generate --config packages/database/prisma.config.ts && tsc -p packages/database/tsconfig.build.json && tsc -p packages/contracts/tsconfig.json && eslint . && tsc -p tsconfig.json --noEmit && turbo run typecheck --cache-dir=.turbo/cache && vitest run && turbo run build --cache-dir=.turbo/cache"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

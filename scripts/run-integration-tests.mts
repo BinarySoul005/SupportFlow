@@ -30,6 +30,16 @@ async function main(): Promise<void> {
     process.env,
   );
 
+  run(
+    process.execPath,
+    [
+      path.join(ROOT, 'node_modules/typescript/bin/tsc'),
+      '-p',
+      path.join(ROOT, 'packages/database/tsconfig.build.json'),
+    ],
+    process.env,
+  );
+
   const existingDatabaseUrl = process.env.TEST_DATABASE_URL;
   if (existingDatabaseUrl !== undefined && existingDatabaseUrl.length > 0) {
     runIntegrationTests(process.env);
