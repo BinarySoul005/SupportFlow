@@ -36,9 +36,9 @@ jobs:
       TEST_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
       SF_MIGRATOR_PASSWORD: sf_migrator_ci
       SF_APP_PASSWORD: sf_app_ci
-      SMTP_HOST: mailpit
+      SMTP_HOST: localhost
       SMTP_PORT: 1025
-      MAILPIT_HTTP_URL: http://mailpit:8025
+      MAILPIT_HTTP_URL: http://localhost:8025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d
@@ -61,9 +61,9 @@ jobs:
           - 1025:1025
           - 8025:8025
     env:
-      SMTP_HOST: mailpit
+      SMTP_HOST: localhost
       SMTP_PORT: 1025
-      MAILPIT_HTTP_URL: http://mailpit:8025
+      MAILPIT_HTTP_URL: http://localhost:8025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d

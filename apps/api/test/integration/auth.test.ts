@@ -131,7 +131,7 @@ describe('auth register and verify', () => {
         .send({ email: 'verify@example.com', password: 'a-very-strong-password-123', name: 'Ada' });
 
       // fetch raw token from Mailpit
-      const rawToken = await fetchLatestToken('verify@example.com');
+      const rawToken = await fetchLatestToken();
       expect(rawToken).toBeTruthy();
 
       const first = await request(app.getHttpServer())
@@ -177,7 +177,7 @@ describe('auth register and verify', () => {
       await request(app.getHttpServer())
         .post('/api/v1/auth/register')
         .send({ email: 'conc@example.com', password: 'a-very-strong-password-123', name: 'Ada' });
-      const rawToken = await fetchLatestToken('conc@example.com');
+      const rawToken = await fetchLatestToken();
       expect(rawToken).toBeTruthy();
 
       const [a, b] = await Promise.all([
@@ -219,7 +219,7 @@ describe('auth register and verify', () => {
       await request(app.getHttpServer())
         .post('/api/v1/auth/register')
         .send({ email: 'verified@example.com', password: 'a-very-strong-password-123', name: 'Ada' });
-      const rawToken = await fetchLatestToken('verified@example.com');
+      const rawToken = await fetchLatestToken();
       await request(app.getHttpServer()).post('/api/v1/auth/verify-email').send({ token: rawToken });
 
       // count tokens before
@@ -273,21 +273,16 @@ async function clearMailpit(): Promise<void> {
   }
 }
 
-async function fetchLatestToken(email: string): Promise<string | null> {
+async function fetchLatestToken(): Promise<string | null> {
   // Poll Mailpit for the latest message to this email and extract a token.
   // CI SMTP delivery can lag behind the HTTP response, so poll generously.
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 30; i++) {
     try {
       const mailpitUrl = process.env.MAILPIT_HTTP_URL ?? 'http://127.0.0.1:8025';
       const res = await fetch(`${mailpitUrl}/api/v1/messages`);
-      console.error('DEBUG fetch status:', res.status, 'url:', mailpitUrl);
       if (res.ok) {
         const data = (await res.json()) as { messages?: Array<{ ID: string; To: Array<{ Address: string }> }> };
         const msgs = data.messages ?? [];
-        console.error('DEBUG msgs count:', msgs.length);
-        if (msgs.length > 0) {
-          console.error('DEBUG first To:', JSON.stringify(msgs[0]?.To));
-        }
         // Take the most recent message first (Mailpit sorts newest first).
         for (const m of msgs) {
           const detail = await fetch(`${mailpitUrl}/api/v1/message/${m.ID}`);
@@ -302,7 +297,7 @@ async function fetchLatestToken(email: string): Promise<string | null> {
     } catch {
       // ignore
     }
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 200));
   }
   return null;
 }
