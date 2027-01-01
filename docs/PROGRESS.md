@@ -12,7 +12,7 @@ Check a box only when all its acceptance criteria pass.
 ## M1 Identity and tenancy
 - [x] T-101
 - [x] T-102
-- [ ] T-103
+- [x] T-103
 - [ ] T-104
 - [ ] T-105
 - [ ] T-106
