@@ -10,7 +10,7 @@ Check a box only when all its acceptance criteria pass.
 - [x] T-006
 - [x] T-007
 ## M1 Identity and tenancy
-- [ ] T-101
+- [x] T-101
 - [ ] T-102
 - [ ] T-103
 - [ ] T-104
