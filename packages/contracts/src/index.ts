@@ -52,6 +52,19 @@ export const loginResponseSchema = z.object({
 
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
 
+export const forgotPasswordRequestSchema = z.object({
+  email: z.email(),
+});
+
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+
+export const resetPasswordRequestSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(1),
+});
+
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
 export const membershipSummarySchema = z.object({
   organizationId: z.uuid(),
   role: z.string(),

@@ -266,12 +266,13 @@ describe('login throttling and known-device cookies', () => {
       hasher.verifyCalls = 0;
 
       const parts = attackerDevice.split('.');
-      const forgedVictimId = [victimId, parts[1], parts[2], parts[3]].join('.');
-      const signature = parts[3] ?? '';
+      const forgedVictimId = [victimId, parts[1], parts[2], parts[3], parts[4]].join('.');
+      const signature = parts[4] ?? '';
       const tamperedSignature = [
         parts[0],
         parts[1],
         parts[2],
+        parts[3],
         `${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`,
       ].join('.');
 

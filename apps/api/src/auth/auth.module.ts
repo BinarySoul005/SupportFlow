@@ -15,6 +15,7 @@ import { SmtpMailer } from './mailer.js';
 import type { Mailer } from './mailer.js';
 import { Argon2PasswordHasher } from './password.js';
 import type { PasswordHasher } from './password.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { RateLimitService } from './rate-limit.service.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionService } from './session.service.js';
@@ -22,19 +23,23 @@ import { SessionService } from './session.service.js';
 export interface AuthModuleOptions {
   clock?: Clock;
   passwordHasher?: PasswordHasher;
+  mailer?: Mailer;
 }
 
 @Module({})
 export class AuthModule {
   static register(databaseUrl: string, env: Env, options: AuthModuleOptions = {}): DynamicModule {
-    const mailer: Mailer = new SmtpMailer({
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      from: env.SMTP_FROM,
-    });
+    const mailer: Mailer =
+      options.mailer ??
+      new SmtpMailer({
+        host: env.SMTP_HOST,
+        port: env.SMTP_PORT,
+        from: env.SMTP_FROM,
+      });
     const clock: Clock = options.clock ?? systemClock;
     const config: AuthConfig = {
       verificationTtlHours: env.VERIFICATION_TOKEN_TTL_HOURS,
+      passwordResetTtlHours: env.PASSWORD_RESET_TTL_HOURS,
       deviceCookieSecret: env.DEVICE_COOKIE_SECRET,
       cookieSecure: env.SESSION_COOKIE_SECURE,
     };
@@ -62,6 +67,7 @@ export class AuthModule {
         SessionService,
         SessionGuard,
         AuthService,
+        PasswordResetService,
       ],
     };
   }

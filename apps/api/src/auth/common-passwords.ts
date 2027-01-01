@@ -6,6 +6,12 @@ const COMMON_PASSWORDS = new Set<string>([
   'access', 'hello', 'charlie', 'donald', 'password!', 'passw0rd', 'p@ssw0rd',
 ]);
 
+export const MIN_PASSWORD_LENGTH = 12;
+
 export function isCommonPassword(password: string): boolean {
   return COMMON_PASSWORDS.has(password.toLowerCase());
+}
+
+export function isWeakPassword(password: string): boolean {
+  return password.length < MIN_PASSWORD_LENGTH || isCommonPassword(password);
 }

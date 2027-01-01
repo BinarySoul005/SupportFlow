@@ -36,6 +36,13 @@ export class Database {
     );
   }
 
+  async transaction<T>(callback: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(callback, {
+      maxWait: TRANSACTION_TIMEOUT_MS,
+      timeout: TRANSACTION_TIMEOUT_MS,
+    });
+  }
+
   async close(): Promise<void> {
     await this.prisma.$disconnect();
   }

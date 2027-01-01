@@ -10,6 +10,9 @@ export const RATE_LIMITS = {
   registerEmail: { limit: 3, windowMs: 60 * 60 * 1000 },
   resendIp: { limit: 10, windowMs: 15 * 60 * 1000 },
   resendEmail: { limit: 3, windowMs: 15 * 60 * 1000 },
+  forgotIp: { limit: 10, windowMs: 15 * 60 * 1000 },
+  forgotEmail: { limit: 3, windowMs: 15 * 60 * 1000 },
+  resetIp: { limit: 10, windowMs: 15 * 60 * 1000 },
 } as const;
 
 const RESERVE_LOGIN_SCRIPT = `
@@ -136,6 +139,25 @@ incrWithWindow(emailKey, emailWindow)
 return {1, 'ok', 0}
 `;
 
+const CONSUME_SINGLE_SCRIPT = `
+local key = KEYS[1]
+local limit = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local value = redis.call('GET', key)
+local current = 0
+if value then current = tonumber(value) or 0 end
+if current >= limit then
+  local ttl = redis.call('PTTL', key)
+  if ttl < 0 then ttl = window end
+  return {0, 'ip', ttl}
+end
+local nextValue = redis.call('INCR', key)
+if nextValue == 1 then
+  redis.call('PEXPIRE', key, window)
+end
+return {1, 'ok', 0}
+`;
+
 export interface LoginReservation {
   emailHash: string;
   ip: string;
@@ -237,6 +259,27 @@ export class RateLimitService {
 
   async consumeResend(ip: string, emailHash: string): Promise<void> {
     await this.consumePair('resend', ip, emailHash, RATE_LIMITS.resendIp, RATE_LIMITS.resendEmail);
+  }
+
+  async consumeForgot(ip: string, emailHash: string): Promise<void> {
+    await this.consumePair('forgot', ip, emailHash, RATE_LIMITS.forgotIp, RATE_LIMITS.forgotEmail);
+  }
+
+  async consumeReset(ip: string): Promise<void> {
+    const raw = await this.eval(
+      CONSUME_SINGLE_SCRIPT,
+      [`sf:rl:reset:ip:${ip}`],
+      [RATE_LIMITS.resetIp.limit, RATE_LIMITS.resetIp.windowMs],
+    );
+    const result = parseConsumeResult(raw);
+    if (!result.allowed) {
+      throw rateLimited(result.retryAfterMs);
+    }
+  }
+
+  async clearLoginFailures(emailHash: string): Promise<void> {
+    const pairKeys = await this.redis.scan(`sf:rl:login:pair:${emailHash}:*`);
+    await this.redis.del([`sf:rl:login:account:${emailHash}`, ...pairKeys]);
   }
 
   async reserveLogin(

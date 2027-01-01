@@ -4,6 +4,7 @@ export const AUTH_CONFIG = Symbol('AUTH_CONFIG');
 
 export interface AuthConfig {
   verificationTtlHours: number;
+  passwordResetTtlHours: number;
   deviceCookieSecret: string;
   cookieSecure: boolean;
 }

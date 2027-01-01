@@ -2,11 +2,13 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { OpenAPIObject, SchemaObject } from '@nestjs/swagger';
 import {
+  forgotPasswordRequestSchema,
   healthStatusSchema,
   loginRequestSchema,
   loginResponseSchema,
   meResponseSchema,
   problemDetailsSchema,
+  resetPasswordRequestSchema,
 } from '@supportflow/contracts';
 import { z } from 'zod';
 
@@ -131,6 +133,8 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       LoginRequest: contractSchema(loginRequestSchema),
       LoginResponse: contractSchema(loginResponseSchema),
       MeResponse: contractSchema(meResponseSchema),
+      ForgotPasswordRequest: contractSchema(forgotPasswordRequestSchema),
+      ResetPasswordRequest: contractSchema(resetPasswordRequestSchema),
     },
   };
   return document;

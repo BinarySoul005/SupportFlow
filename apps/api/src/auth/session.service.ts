@@ -15,6 +15,15 @@ export interface CreatedSession {
   expiresAt: Date;
 }
 
+export interface LoginSessionInput {
+  userId: string;
+  passwordHash: string;
+  ip: string;
+  userAgent: string | null;
+  presentedSessionToken: string | undefined;
+  now: Date;
+}
+
 export interface ValidatedSession {
   id: string;
   userId: string;
@@ -37,29 +46,41 @@ export class SessionService {
     return this.databaseProvider.db.prisma;
   }
 
-  async createSession(
-    userId: string,
-    ip: string,
-    userAgent: string | null,
-    now: Date = this.clock(),
-  ): Promise<CreatedSession> {
+  async createSessionForLogin(input: LoginSessionInput): Promise<CreatedSession | null> {
     const rawToken = randomToken();
     const csrfToken = deriveCsrfToken(rawToken);
-    const session = await this.db.session.create({
-      data: {
-        userId,
-        tokenHash: sha256Hex(rawToken),
-        csrfHash: sha256Hex(csrfToken),
-        expiresAt: new Date(now.getTime() + SESSION_ABSOLUTE_MS),
-        lastSeenAt: now,
-        ip,
-        userAgent: userAgent === null ? null : userAgent.slice(0, MAX_USER_AGENT_LENGTH),
-        createdAt: now,
-        updatedAt: now,
-      },
-      select: { id: true, expiresAt: true },
+    return this.databaseProvider.db.transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM users
+        WHERE id = ${input.userId}::uuid
+          AND password_hash = ${input.passwordHash}
+          AND email_verified_at IS NOT NULL
+          AND disabled_at IS NULL
+        FOR SHARE
+      `;
+      if (rows.length === 0) return null;
+      if (input.presentedSessionToken !== undefined) {
+        await tx.session.deleteMany({
+          where: { tokenHash: sha256Hex(input.presentedSessionToken) },
+        });
+      }
+      const session = await tx.session.create({
+        data: {
+          userId: input.userId,
+          tokenHash: sha256Hex(rawToken),
+          csrfHash: sha256Hex(csrfToken),
+          expiresAt: new Date(input.now.getTime() + SESSION_ABSOLUTE_MS),
+          lastSeenAt: input.now,
+          ip: input.ip,
+          userAgent:
+            input.userAgent === null ? null : input.userAgent.slice(0, MAX_USER_AGENT_LENGTH),
+          createdAt: input.now,
+          updatedAt: input.now,
+        },
+        select: { id: true, expiresAt: true },
+      });
+      return { sessionId: session.id, rawToken, csrfToken, expiresAt: session.expiresAt };
     });
-    return { sessionId: session.id, rawToken, csrfToken, expiresAt: session.expiresAt };
   }
 
   async validateAndTouch(rawToken: string, now: Date = this.clock()): Promise<ValidatedSession | null> {
@@ -84,10 +105,6 @@ export class SessionService {
       if (isNotFound(error)) return null;
       throw error;
     }
-  }
-
-  async deleteSessionByTokenHash(rawToken: string): Promise<void> {
-    await this.db.session.deleteMany({ where: { tokenHash: sha256Hex(rawToken) } });
   }
 
   async revokeSession(sessionId: string): Promise<void> {

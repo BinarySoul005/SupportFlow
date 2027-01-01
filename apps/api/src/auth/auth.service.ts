@@ -7,8 +7,12 @@ import { DatabaseProvider } from '../database/database.provider.js';
 import { AUTH_CONFIG, MAILER, PASSWORD_HASHER } from './auth.tokens.js';
 import type { AuthConfig } from './auth.tokens.js';
 import type { AuthContext, SessionUser } from './auth-context.js';
-import { isCommonPassword } from './common-passwords.js';
-import { createDeviceCookie, parseDeviceCookie } from './device-cookie.js';
+import { isWeakPassword } from './common-passwords.js';
+import {
+  createDeviceCookie,
+  devicePasswordVersion,
+  parseDeviceCookie,
+} from './device-cookie.js';
 import type { Mailer } from './mailer.js';
 import type { PasswordHasher } from './password.js';
 import { RateLimitService } from './rate-limit.service.js';
@@ -73,7 +77,7 @@ export class AuthService implements OnModuleInit {
     // Always hash to keep timing similar for known and unknown emails.
     const passwordHash = await this.passwordHasher.hash(input.password);
 
-    if (isCommonPassword(input.password)) {
+    if (isWeakPassword(input.password)) {
       throw new HttpException(
         { message: 'Weak password', code: 'WEAK_PASSWORD' },
         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -190,7 +194,11 @@ export class AuthService implements OnModuleInit {
 
     const device = parseDeviceCookie(context.deviceCookie, this.config.deviceCookieSecret, now);
     const deviceHash =
-      device !== null && user !== null && device.userId === user.id
+      device !== null &&
+      user !== null &&
+      device.userId === user.id &&
+      device.passwordVersion ===
+        devicePasswordVersion(user.passwordHash, this.config.deviceCookieSecret)
         ? sha256Hex(`${device.userId}:${device.deviceId}`)
         : null;
 
@@ -210,12 +218,27 @@ export class AuthService implements OnModuleInit {
       });
     }
 
-    await this.rateLimit.releaseLogin(reservation);
-    if (context.sessionCookie !== undefined) {
-      await this.sessions.deleteSessionByTokenHash(context.sessionCookie);
+    const session = await this.sessions.createSessionForLogin({
+      userId: user.id,
+      passwordHash: storedHash,
+      ip: context.ip,
+      userAgent: context.userAgent,
+      presentedSessionToken: context.sessionCookie,
+      now,
+    });
+    if (session === null) {
+      throw new UnauthorizedException({
+        message: 'Invalid email or password',
+        code: 'INVALID_CREDENTIALS',
+      });
     }
-    const session = await this.sessions.createSession(user.id, context.ip, context.userAgent, now);
-    const deviceCookie = createDeviceCookie(user.id, this.config.deviceCookieSecret, now);
+    await this.rateLimit.releaseLogin(reservation);
+    const deviceCookie = createDeviceCookie(
+      user.id,
+      devicePasswordVersion(user.passwordHash, this.config.deviceCookieSecret),
+      this.config.deviceCookieSecret,
+      now,
+    );
     return {
       user: { id: user.id, email: user.email, name: user.name },
       csrfToken: session.csrfToken,
