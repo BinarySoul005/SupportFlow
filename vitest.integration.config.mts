@@ -12,6 +12,7 @@ export default mergeConfig(
         'packages/*/test/integration/**/*.test.ts',
       ],
       testTimeout: 30000,
+      fileParallelism: false,
     },
   }),
 );
