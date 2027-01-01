@@ -32,6 +32,39 @@ export const resendVerificationRequestSchema = z.object({
 
 export type ResendVerificationRequest = z.infer<typeof resendVerificationRequestSchema>;
 
+export const loginRequestSchema = z.object({
+  email: z.email(),
+  password: z.string().min(1),
+});
+
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+export const loginUserSchema = z.object({
+  id: z.uuid(),
+  email: z.email(),
+  name: z.string(),
+});
+
+export const loginResponseSchema = z.object({
+  user: loginUserSchema,
+  csrfToken: z.string(),
+});
+
+export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+export const membershipSummarySchema = z.object({
+  organizationId: z.uuid(),
+  role: z.string(),
+});
+
+export const meResponseSchema = z.object({
+  principal: loginUserSchema,
+  memberships: z.array(membershipSummarySchema),
+  csrfToken: z.string(),
+});
+
+export type MeResponse = z.infer<typeof meResponseSchema>;
+
 export const healthStatusSchema = z.object({
   status: z.literal('ok'),
 });

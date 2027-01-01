@@ -1,19 +1,21 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
-import type { Database } from '@supportflow/database';
+import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import type { MeResponse } from '@supportflow/contracts';
+import { CLOCK } from '../common/clock.js';
+import type { Clock } from '../common/clock.js';
 import { DatabaseProvider } from '../database/database.provider.js';
-import { hashPassword } from './password.js';
+import { AUTH_CONFIG, MAILER, PASSWORD_HASHER } from './auth.tokens.js';
+import type { AuthConfig } from './auth.tokens.js';
+import type { AuthContext, SessionUser } from './auth-context.js';
 import { isCommonPassword } from './common-passwords.js';
+import { createDeviceCookie, parseDeviceCookie } from './device-cookie.js';
 import type { Mailer } from './mailer.js';
-
-export interface Argon2Params {
-  memoryCost: number;
-  timeCost: number;
-  parallelism: number;
-}
+import type { PasswordHasher } from './password.js';
+import { RateLimitService } from './rate-limit.service.js';
+import { SessionService } from './session.service.js';
+import { deriveCsrfToken, randomToken, sha256Hex } from './tokens.js';
 
 const VERIFICATION_PURPOSE = 'verify_email';
-const TOKEN_BYTES = 32;
 
 export interface RegisterInput {
   email: string;
@@ -21,40 +23,77 @@ export interface RegisterInput {
   name: string;
 }
 
+export interface LoginContext {
+  ip: string;
+  userAgent: string | null;
+  deviceCookie: string | undefined;
+  sessionCookie: string | undefined;
+}
+
+export interface LoginResult {
+  user: SessionUser;
+  csrfToken: string;
+  sessionToken: string;
+  deviceCookie: string;
+  deviceMaxAgeMs: number;
+}
+
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
+  private dummyHash: string | null = null;
+
   constructor(
     private readonly databaseProvider: DatabaseProvider,
-    private readonly mailer: Mailer,
-    private readonly argon2Params: Argon2Params,
-    private readonly verificationTtlHours: number,
+    @Inject(MAILER) private readonly mailer: Mailer,
+    @Inject(PASSWORD_HASHER) private readonly passwordHasher: PasswordHasher,
+    private readonly rateLimit: RateLimitService,
+    private readonly sessions: SessionService,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
   ) {}
 
-  private get db(): Database['prisma'] {
+  private get db() {
     return this.databaseProvider.db.prisma;
   }
 
-  async register(input: RegisterInput): Promise<void> {
+  async onModuleInit(): Promise<void> {
+    await this.ensureDummyHash();
+  }
+
+  private async ensureDummyHash(): Promise<string> {
+    if (this.dummyHash === null) {
+      this.dummyHash = await this.passwordHasher.hash(randomToken());
+    }
+    return this.dummyHash;
+  }
+
+  async register(input: RegisterInput, clientIp: string): Promise<void> {
     const email = input.email.trim().toLowerCase();
+    await this.rateLimit.consumeRegister(clientIp, sha256Hex(email));
     // Always hash to keep timing similar for known and unknown emails.
-    const passwordHash = await hashPassword(input.password, this.argon2Params);
+    const passwordHash = await this.passwordHasher.hash(input.password);
 
     if (isCommonPassword(input.password)) {
-      throw new HttpException({ message: 'Weak password', code: 'WEAK_PASSWORD' }, HttpStatus.UNPROCESSABLE_ENTITY);
+      throw new HttpException(
+        { message: 'Weak password', code: 'WEAK_PASSWORD' },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
     }
 
-    // Find existing user.
-    let existing = await this.db.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+    let existing = await this.db.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
 
     if (existing === null) {
-      // Try to create; unique constraint handles the race.
       try {
         existing = await this.db.user.create({
           data: { email, passwordHash, name: input.name },
         });
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
-        existing = await this.db.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+        existing = await this.db.user.findFirst({
+          where: { email: { equals: email, mode: 'insensitive' } },
+        });
         if (existing === null) throw error;
       }
     }
@@ -65,10 +104,11 @@ export class AuthService {
       return;
     }
 
-    // Unverified (or just created): issue a new token.
-    const rawToken = randomBytes(TOKEN_BYTES).toString('base64url');
-    const tokenHash = sha256(rawToken);
-    const expiresAt = new Date(Date.now() + this.verificationTtlHours * 60 * 60 * 1000);
+    const rawToken = randomToken();
+    const tokenHash = sha256Hex(rawToken);
+    const expiresAt = new Date(
+      Date.now() + this.config.verificationTtlHours * 60 * 60 * 1000,
+    );
 
     await this.db.authToken.create({
       data: {
@@ -79,21 +119,25 @@ export class AuthService {
       },
     });
 
-    // Do not await SMTP before responding.
     void this.mailer.sendVerificationEmail(email, rawToken).catch((error: unknown) => {
       console.error('Failed to send verification email', error);
     });
   }
 
-  async resendVerification(emailInput: string): Promise<void> {
+  async resendVerification(emailInput: string, clientIp: string): Promise<void> {
     const email = emailInput.trim().toLowerCase();
-    const user = await this.db.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+    await this.rateLimit.consumeResend(clientIp, sha256Hex(email));
+    const user = await this.db.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
     if (user === null || user.emailVerifiedAt !== null) {
       return;
     }
-    const rawToken = randomBytes(TOKEN_BYTES).toString('base64url');
-    const tokenHash = sha256(rawToken);
-    const expiresAt = new Date(Date.now() + this.verificationTtlHours * 60 * 60 * 1000);
+    const rawToken = randomToken();
+    const tokenHash = sha256Hex(rawToken);
+    const expiresAt = new Date(
+      Date.now() + this.config.verificationTtlHours * 60 * 60 * 1000,
+    );
     await this.db.authToken.create({
       data: { userId: user.id, purpose: VERIFICATION_PURPOSE, tokenHash, expiresAt },
     });
@@ -103,7 +147,7 @@ export class AuthService {
   }
 
   async verifyEmail(token: string): Promise<void> {
-    const tokenHash = sha256(token);
+    const tokenHash = sha256Hex(token);
     let record;
     try {
       record = await this.db.authToken.update({
@@ -117,22 +161,85 @@ export class AuthService {
       });
     } catch (error) {
       if (isNotFound(error)) {
-        throw new HttpException({ message: 'Token expired or used', code: 'TOKEN_INVALID' }, HttpStatus.GONE);
+        throw new HttpException(
+          { message: 'Token expired or used', code: 'TOKEN_INVALID' },
+          HttpStatus.GONE,
+        );
       }
       throw error;
     }
     if (record.userId === null) {
-      throw new HttpException({ message: 'Token expired or used', code: 'TOKEN_INVALID' }, HttpStatus.GONE);
+      throw new HttpException(
+        { message: 'Token expired or used', code: 'TOKEN_INVALID' },
+        HttpStatus.GONE,
+      );
     }
     await this.db.user.update({
       where: { id: record.userId },
       data: { emailVerifiedAt: new Date() },
     });
   }
-}
 
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
+  async login(input: { email: string; password: string }, context: LoginContext): Promise<LoginResult> {
+    const now = this.clock();
+    const email = input.email.trim().toLowerCase();
+    const emailHash = sha256Hex(email);
+    const user = await this.db.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
+
+    const device = parseDeviceCookie(context.deviceCookie, this.config.deviceCookieSecret, now);
+    const deviceHash =
+      device !== null && user !== null && device.userId === user.id
+        ? sha256Hex(`${device.userId}:${device.deviceId}`)
+        : null;
+
+    const reservation = await this.rateLimit.reserveLogin(emailHash, context.ip, deviceHash);
+    const storedHash = user?.passwordHash ?? (await this.ensureDummyHash());
+    const passwordMatches = await this.passwordHasher.verify(input.password, storedHash);
+
+    if (
+      user === null ||
+      !passwordMatches ||
+      user.emailVerifiedAt === null ||
+      user.disabledAt !== null
+    ) {
+      throw new UnauthorizedException({
+        message: 'Invalid email or password',
+        code: 'INVALID_CREDENTIALS',
+      });
+    }
+
+    await this.rateLimit.releaseLogin(reservation);
+    if (context.sessionCookie !== undefined) {
+      await this.sessions.deleteSessionByTokenHash(context.sessionCookie);
+    }
+    const session = await this.sessions.createSession(user.id, context.ip, context.userAgent, now);
+    const deviceCookie = createDeviceCookie(user.id, this.config.deviceCookieSecret, now);
+    return {
+      user: { id: user.id, email: user.email, name: user.name },
+      csrfToken: session.csrfToken,
+      sessionToken: session.rawToken,
+      deviceCookie: deviceCookie.value,
+      deviceMaxAgeMs: deviceCookie.maxAgeMs,
+    };
+  }
+
+  async logout(auth: AuthContext): Promise<void> {
+    await this.sessions.revokeSession(auth.sessionId);
+  }
+
+  async logoutAll(auth: AuthContext): Promise<void> {
+    await this.sessions.revokeAllForUser(auth.userId);
+  }
+
+  me(auth: AuthContext): MeResponse {
+    return {
+      principal: auth.user,
+      memberships: [],
+      csrfToken: deriveCsrfToken(auth.rawToken),
+    };
+  }
 }
 
 function isUniqueViolation(error: unknown): boolean {

@@ -44,6 +44,8 @@ export class ProblemDetailsFilter implements ExceptionFilter {
 
     if (!(exception instanceof HttpException)) {
       this.logger.error(exception, 'ProblemDetailsFilter');
+    } else if (isRecord(payload) && typeof payload.retryAfterSeconds === 'number') {
+      response.setHeader('Retry-After', String(Math.max(1, Math.ceil(payload.retryAfterSeconds))));
     }
 
     const requestIdHeader = request.headers['x-request-id'];
