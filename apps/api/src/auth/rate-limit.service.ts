@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service.js';
 
 export const RATE_LIMITS = {
+  loginIp: { limit: 20, windowMs: 15 * 60 * 1000 },
   loginPair: { limit: 5, windowMs: 15 * 60 * 1000 },
   loginAccount: { limit: 50, windowMs: 60 * 60 * 1000 },
   loginDevice: { limit: 5, windowMs: 15 * 60 * 1000 },
@@ -12,16 +13,19 @@ export const RATE_LIMITS = {
 } as const;
 
 const RESERVE_LOGIN_SCRIPT = `
-local pairKey = KEYS[1]
-local accountKey = KEYS[2]
-local deviceKey = KEYS[3]
-local pairLimit = tonumber(ARGV[1])
-local pairWindow = tonumber(ARGV[2])
-local accountLimit = tonumber(ARGV[3])
-local accountWindow = tonumber(ARGV[4])
-local deviceLimit = tonumber(ARGV[5])
-local deviceWindow = tonumber(ARGV[6])
-local hasDevice = ARGV[7] == '1'
+local ipKey = KEYS[1]
+local pairKey = KEYS[2]
+local accountKey = KEYS[3]
+local deviceKey = KEYS[4]
+local ipLimit = tonumber(ARGV[1])
+local ipWindow = tonumber(ARGV[2])
+local pairLimit = tonumber(ARGV[3])
+local pairWindow = tonumber(ARGV[4])
+local accountLimit = tonumber(ARGV[5])
+local accountWindow = tonumber(ARGV[6])
+local deviceLimit = tonumber(ARGV[7])
+local deviceWindow = tonumber(ARGV[8])
+local hasDevice = ARGV[9] == '1'
 
 local function count(key)
   local value = redis.call('GET', key)
@@ -42,6 +46,10 @@ local function incrWithWindow(key, window)
   end
 end
 
+if count(ipKey) >= ipLimit then
+  return {0, 'ip', pttl(ipKey, ipWindow), 0}
+end
+
 if count(pairKey) >= pairLimit then
   return {0, 'pair', pttl(pairKey, pairWindow), 0}
 end
@@ -60,6 +68,7 @@ if accountCount >= accountLimit then
   end
 end
 
+incrWithWindow(ipKey, ipWindow)
 incrWithWindow(pairKey, pairWindow)
 incrWithWindow(accountKey, accountWindow)
 if useDevice then
@@ -82,8 +91,9 @@ local function release(key)
 end
 release(KEYS[1])
 release(KEYS[2])
+release(KEYS[3])
 if ARGV[1] == '1' then
-  release(KEYS[3])
+  release(KEYS[4])
 end
 return 1
 `;
@@ -171,7 +181,13 @@ function parseReserveResult(raw: unknown): ReserveResult {
   const reason = toStringValue(raw[1]);
   const retryAfterMs = toNumber(raw[2]);
   const usedDevice = raw[3] === 1 || raw[3] === '1';
-  if (reason !== 'ok' && reason !== 'pair' && reason !== 'account' && reason !== 'device') {
+  if (
+    reason !== 'ok' &&
+    reason !== 'ip' &&
+    reason !== 'pair' &&
+    reason !== 'account' &&
+    reason !== 'device'
+  ) {
     throw new Error('Unexpected rate limit reason');
   }
   return { allowed, reason, retryAfterMs, usedDevice };
@@ -229,8 +245,15 @@ export class RateLimitService {
     deviceHash: string | null,
   ): Promise<LoginReservation> {
     const deviceKey = `sf:rl:login:device:${deviceHash ?? 'none'}`;
-    const keys = [`sf:rl:login:pair:${emailHash}:${ip}`, `sf:rl:login:account:${emailHash}`, deviceKey];
+    const keys = [
+      `sf:rl:login:ip:${ip}`,
+      `sf:rl:login:pair:${emailHash}:${ip}`,
+      `sf:rl:login:account:${emailHash}`,
+      deviceKey,
+    ];
     const raw = await this.eval(RESERVE_LOGIN_SCRIPT, keys, [
+      RATE_LIMITS.loginIp.limit,
+      RATE_LIMITS.loginIp.windowMs,
       RATE_LIMITS.loginPair.limit,
       RATE_LIMITS.loginPair.windowMs,
       RATE_LIMITS.loginAccount.limit,
@@ -249,6 +272,7 @@ export class RateLimitService {
   async releaseLogin(reservation: LoginReservation): Promise<void> {
     const deviceKey = `sf:rl:login:device:${reservation.deviceHash ?? 'none'}`;
     const keys = [
+      `sf:rl:login:ip:${reservation.ip}`,
       `sf:rl:login:pair:${reservation.emailHash}:${reservation.ip}`,
       `sf:rl:login:account:${reservation.emailHash}`,
       deviceKey,

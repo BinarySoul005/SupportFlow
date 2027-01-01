@@ -71,6 +71,65 @@ describe('login throttling and known-device cookies', () => {
     }
   });
 
+  it('limits login failures per IP across all emails to 20 per 15 minutes, then even a correct password gets 429', async () => {
+    await seedUser('ada@example.com');
+    const app = await createTestApp({}, { passwordHasher: hasher });
+    try {
+      const ip = '203.0.113.60';
+      for (let i = 1; i <= 20; i += 1) {
+        const res = await loginRequest(app, `user${String(i)}@example.com`, 'wrong-password').set(
+          'X-Forwarded-For',
+          ip,
+        );
+        expect(res.status).toBe(401);
+      }
+      expect(hasher.verifyCalls).toBe(20);
+
+      const blocked = await loginRequest(app, 'ada@example.com', TEST_PASSWORD).set(
+        'X-Forwarded-For',
+        ip,
+      );
+      expect(blocked.status).toBe(429);
+      expect((blocked.body as { code: string }).code).toBe('RATE_LIMITED');
+      const retryAfter = Number(blocked.headers['retry-after']);
+      expect(retryAfter).toBeGreaterThanOrEqual(1);
+      expect(retryAfter).toBeLessThanOrEqual(900);
+      expect(hasher.verifyCalls).toBe(20);
+
+      const otherIp = await loginRequest(app, 'ada@example.com', TEST_PASSWORD).set(
+        'X-Forwarded-For',
+        '203.0.113.61',
+      );
+      expect(otherIp.status).toBe(200);
+      expect(hasher.verifyCalls).toBe(21);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('counts the per-IP limit atomically before password checks across emails', async () => {
+    hasher.delayMs = 25;
+    const app = await createTestApp({}, { passwordHasher: hasher });
+    try {
+      const ip = '203.0.113.70';
+      const responses = await Promise.all(
+        Array.from({ length: 50 }, (_, index) =>
+          loginRequest(app, `user${String(index)}@example.com`, 'wrong-password').set(
+            'X-Forwarded-For',
+            ip,
+          ),
+        ),
+      );
+      const statuses = responses.map((res) => res.status);
+      expect(statuses.filter((status) => status === 401)).toHaveLength(20);
+      expect(statuses.filter((status) => status === 429)).toHaveLength(30);
+      expect(statuses.filter((status) => status === 200)).toHaveLength(0);
+      expect(hasher.verifyCalls).toBe(20);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('50 parallel wrong guesses from one IP cause at most 5 password checks', async () => {
     await seedUser('ada@example.com');
     hasher.delayMs = 25;
