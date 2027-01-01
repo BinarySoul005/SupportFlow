@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { JsonLogger } from '../../src/common/logging/logger.js';
 import { ZodValidationPipe } from '../../src/common/pipes/zod-validation.pipe.js';
-import { envFor, unreachableDatabaseUrl } from '../helpers.js';
+import { envFor, TEST_ORIGIN, unreachableDatabaseUrl } from '../helpers.js';
 
 @Controller('probe')
 class ProbeController {
@@ -39,6 +39,7 @@ describe('Zod validation pipe', () => {
     try {
       const response = await request(app.getHttpServer())
         .post('/probe/status')
+        .set('Origin', TEST_ORIGIN)
         .send({ status: 'not-ok' });
       expect(response.status).toBe(400);
       const problem = problemDetailsSchema.parse(response.body);
@@ -57,6 +58,7 @@ describe('Zod validation pipe', () => {
     try {
       const response = await request(app.getHttpServer())
         .post('/probe/status')
+        .set('Origin', TEST_ORIGIN)
         .send({ status: 'ok' });
       expect(response.status).toBe(201);
       expect(healthStatusSchema.parse(response.body)).toEqual({ status: 'ok' });

@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, NestModule } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import type { AuthModuleOptions } from './auth/auth.module.js';
+import { OriginGuard, parseOrigins } from './common/guards/origin.guard.js';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { RequestLogMiddleware } from './common/middleware/request-log.middleware.js';
@@ -12,11 +14,22 @@ import type { Env } from './config/env.js';
 
 @Module({})
 export class AppModule implements NestModule {
-  static register(env: Env, logger: JsonLogger): DynamicModule {
+  static register(env: Env, logger: JsonLogger, options: AuthModuleOptions = {}): DynamicModule {
     return {
       module: AppModule,
-      imports: [LoggerModule.register(logger), HealthModule.register(env.DATABASE_URL), AuthModule.register(env.DATABASE_URL, env)],
-      providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }, RequestLogMiddleware],
+      imports: [
+        LoggerModule.register(logger),
+        HealthModule.register(env.DATABASE_URL),
+        AuthModule.register(env.DATABASE_URL, env, options),
+      ],
+      providers: [
+        { provide: APP_FILTER, useClass: ProblemDetailsFilter },
+        {
+          provide: APP_GUARD,
+          useFactory: () => new OriginGuard(parseOrigins(env.ALLOWED_ORIGINS)),
+        },
+        RequestLogMiddleware,
+      ],
     };
   }
 

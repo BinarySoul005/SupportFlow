@@ -1,22 +1,73 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { CookieOptions, Request, Response } from 'express';
+import {
+  loginRequestSchema,
+  registerRequestSchema,
+  resendVerificationRequestSchema,
+  verifyEmailRequestSchema,
+} from '@supportflow/contracts';
+import type {
+  LoginRequest,
+  LoginResponse,
+  MeResponse,
+  RegisterRequest,
+  ResendVerificationRequest,
+  VerifyEmailRequest,
+} from '@supportflow/contracts';
+import { clientIpFor, TRUSTED_PROXIES } from '../common/http/client-ip.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
-import { registerRequestSchema, verifyEmailRequestSchema, resendVerificationRequestSchema } from '@supportflow/contracts';
-import type { RegisterRequest, VerifyEmailRequest, ResendVerificationRequest } from '@supportflow/contracts';
+import { requireAuth } from './auth-context.js';
+import type { AuthenticatedRequest } from './auth-context.js';
 import { AuthService } from './auth.service.js';
+import { AUTH_CONFIG } from './auth.tokens.js';
+import type { AuthConfig } from './auth.tokens.js';
+import { SESSION_COOKIE_NAME, readCookie } from './cookies.js';
+import { DEVICE_COOKIE_NAME } from './device-cookie.js';
+import { SessionGuard } from './session.guard.js';
+import { SESSION_ABSOLUTE_MS } from './session.service.js';
 
 @Controller('api/v1/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
+    @Inject(TRUSTED_PROXIES) private readonly trustedProxies: ReadonlySet<string>,
+  ) {}
+
+  private cookieOptions(): CookieOptions {
+    return {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: this.config.cookieSecure,
+      path: '/',
+    };
+  }
 
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
-  async register(@Body(new ZodValidationPipe(registerRequestSchema)) body: RegisterRequest): Promise<void> {
-    await this.authService.register(body);
+  async register(
+    @Body(new ZodValidationPipe(registerRequestSchema)) body: RegisterRequest,
+    @Req() request: Request,
+  ): Promise<void> {
+    await this.authService.register(body, clientIpFor(request, this.trustedProxies));
   }
 
   @Post('verify-email')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async verifyEmail(@Body(new ZodValidationPipe(verifyEmailRequestSchema)) body: VerifyEmailRequest): Promise<void> {
+  async verifyEmail(
+    @Body(new ZodValidationPipe(verifyEmailRequestSchema)) body: VerifyEmailRequest,
+  ): Promise<void> {
     await this.authService.verifyEmail(body.token);
   }
 
@@ -24,7 +75,63 @@ export class AuthController {
   @HttpCode(HttpStatus.ACCEPTED)
   async resendVerification(
     @Body(new ZodValidationPipe(resendVerificationRequestSchema)) body: ResendVerificationRequest,
+    @Req() request: Request,
   ): Promise<void> {
-    await this.authService.resendVerification(body.email);
+    await this.authService.resendVerification(
+      body.email,
+      clientIpFor(request, this.trustedProxies),
+    );
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body(new ZodValidationPipe(loginRequestSchema)) body: LoginRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginResponse> {
+    const result = await this.authService.login(body, {
+      ip: clientIpFor(request, this.trustedProxies),
+      userAgent: request.headers['user-agent'] ?? null,
+      deviceCookie: readCookie(request.headers.cookie, DEVICE_COOKIE_NAME),
+      sessionCookie: readCookie(request.headers.cookie, SESSION_COOKIE_NAME),
+    });
+    response.cookie(SESSION_COOKIE_NAME, result.sessionToken, {
+      ...this.cookieOptions(),
+      maxAge: SESSION_ABSOLUTE_MS,
+    });
+    response.cookie(DEVICE_COOKIE_NAME, result.deviceCookie, {
+      ...this.cookieOptions(),
+      maxAge: result.deviceMaxAgeMs,
+    });
+    return { user: result.user, csrfToken: result.csrfToken };
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard)
+  async logout(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.authService.logout(requireAuth(request));
+    response.clearCookie(SESSION_COOKIE_NAME, this.cookieOptions());
+  }
+
+  @Post('logout-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard)
+  async logoutAll(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.authService.logoutAll(requireAuth(request));
+    response.clearCookie(SESSION_COOKIE_NAME, this.cookieOptions());
+  }
+
+  @Get('me')
+  @UseGuards(SessionGuard)
+  me(@Req() request: AuthenticatedRequest): MeResponse {
+    return this.authService.me(requireAuth(request));
   }
 }

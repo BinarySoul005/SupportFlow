@@ -1,7 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { OpenAPIObject, SchemaObject } from '@nestjs/swagger';
-import { healthStatusSchema, problemDetailsSchema } from '@supportflow/contracts';
+import {
+  healthStatusSchema,
+  loginRequestSchema,
+  loginResponseSchema,
+  meResponseSchema,
+  problemDetailsSchema,
+} from '@supportflow/contracts';
 import { z } from 'zod';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -62,6 +68,30 @@ function toSchemaObject(value: unknown): SchemaObject {
         }
         schema.enum = item;
         break;
+      case 'format':
+        if (typeof item !== 'string') {
+          throw new Error('JSON Schema format must be a string');
+        }
+        schema.format = item;
+        break;
+      case 'pattern':
+        if (typeof item !== 'string') {
+          throw new Error('JSON Schema pattern must be a string');
+        }
+        schema.pattern = item;
+        break;
+      case 'minLength':
+        if (typeof item !== 'number') {
+          throw new Error('JSON Schema minLength must be a number');
+        }
+        schema.minLength = item;
+        break;
+      case 'maxLength':
+        if (typeof item !== 'number') {
+          throw new Error('JSON Schema maxLength must be a number');
+        }
+        schema.maxLength = item;
+        break;
       case 'minimum':
         if (typeof item !== 'number') {
           throw new Error('JSON Schema minimum must be a number');
@@ -98,6 +128,9 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       ...document.components?.schemas,
       ProblemDetails: contractSchema(problemDetailsSchema),
       HealthStatus: contractSchema(healthStatusSchema),
+      LoginRequest: contractSchema(loginRequestSchema),
+      LoginResponse: contractSchema(loginResponseSchema),
+      MeResponse: contractSchema(meResponseSchema),
     },
   };
   return document;

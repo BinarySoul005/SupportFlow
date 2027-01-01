@@ -29,11 +29,21 @@ jobs:
         ports:
           - 1025:1025
           - 8025:8025
+      redis:
+        image: redis:7.0.15
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       ADMIN_DATABASE_URL: postgresql://supportflow:supportflow@localhost:5432/supportflow
       MIGRATION_DATABASE_URL: postgresql://sf_migrator:sf_migrator_ci@localhost:5432/supportflow
       APP_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
       TEST_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
+      REDIS_URL: redis://localhost:6379/0
       SF_MIGRATOR_PASSWORD: sf_migrator_ci
       SF_APP_PASSWORD: sf_app_ci
       SMTP_HOST: localhost
@@ -60,10 +70,20 @@ jobs:
         ports:
           - 1025:1025
           - 8025:8025
+      redis:
+        image: redis:7.0.15
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       SMTP_HOST: localhost
       SMTP_PORT: 1025
       MAILPIT_HTTP_URL: http://localhost:8025
+      REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d
@@ -90,11 +110,21 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7.0.15
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       ADMIN_DATABASE_URL: postgresql://supportflow:supportflow@localhost:5432/supportflow
       MIGRATION_DATABASE_URL: postgresql://sf_migrator:sf_migrator_ci@localhost:5432/supportflow
       APP_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
       TEST_DATABASE_URL: postgresql://sf_app:sf_app_ci@localhost:5432/supportflow
+      REDIS_URL: redis://localhost:6379/0
       SF_MIGRATOR_PASSWORD: sf_migrator_ci
       SF_APP_PASSWORD: sf_app_ci
     steps:

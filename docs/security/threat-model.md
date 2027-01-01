@@ -1,6 +1,6 @@
 # SupportFlow threat model
 
-Last updated: 30 December 2026 (T-007). Revisit at the end of each milestone.
+Last updated: 1 January 2027 (T-102). Revisit at the end of each milestone.
 
 This model separates controls that exist in the repository now from controls that are planned. "Existing" means the cited file enforces the control and a test or CI job covers it. "Planned" means the control is specified but not built yet. Tasks without a citation are not built.
 
@@ -59,6 +59,11 @@ Out of scope: the developer laptop, GitHub, the hosting provider, customer netwo
 | Readiness | `/health/ready` returns 503 with a generic code when the database fails, logs the error, and uses a 2 s query timeout | `apps/api/src/health/health.controller.ts`, `apps/api/src/database/database.service.ts` |
 | Same-origin proxy | Caddy routes `/api/*`, `/health/*`, `/docs*` and `/socket.io/*` to the API on port 3000 and the rest to Next on 3001, so the browser needs no CORS | `infra/caddy/Caddyfile` |
 | Contracts | Request and response shapes come from shared Zod schemas; OpenAPI schemas are generated from those contracts | `packages/contracts/src/index.ts`, `apps/api/src/openapi.ts` |
+| Registration and verification | `POST /auth/register`, `/auth/verify-email`, `/auth/resend-verification`; argon2id, common-password blocklist, single-use hashed tokens, same response for new and known emails | `apps/api/src/auth/auth.service.ts`, `apps/api/test/integration/auth.test.ts` |
+| Sessions and login | `POST /auth/login`, `/auth/logout`, `/auth/logout-all`, `GET /auth/me`; `sf_session` cookie is `HttpOnly`, `SameSite=Lax`, `Secure` configurable, 7-day idle and 30-day absolute expiry; only SHA-256 hashes stored; new token at login with old presented session deleted; disabled users and revoked sessions get 401 | `apps/api/src/auth/session.service.ts`, `apps/api/src/auth/session.guard.ts`, `apps/api/test/integration/sessions.test.ts` |
+| CSRF and Origin | Global `OriginGuard` rejects unsafe methods without an exact allowed `Origin`; CSRF token is derived from the session token and checked via `X-CSRF-Token` on unsafe session requests | `apps/api/src/common/guards/origin.guard.ts`, `apps/api/src/auth/session.guard.ts`, `apps/api/test/integration/sessions.test.ts` |
+| Auth throttling | Redis Lua reserves attempts atomically before the password check and releases on success; 20 failures per IP per 15 minutes across all emails, 5 failures per `(email, IP)` per 15 minutes, 50 per account per hour, signed `HttpOnly` known-device cookie with 5 failures per 15 minutes; same behavior for unknown and known emails; Redis errors return 503; register and resend have per-IP and per-email limits | `apps/api/src/auth/rate-limit.service.ts`, `apps/api/src/auth/auth.service.ts`, `apps/api/src/auth/device-cookie.ts`, `apps/api/test/integration/login-throttle.test.ts`, `apps/api/test/integration/auth-rate-limits.test.ts` |
+| Client IP trust | `X-Forwarded-For` is used only from peers in `TRUSTED_PROXY_IPS` (default loopback), read right-to-left skipping trusted proxies | `apps/api/src/common/http/client-ip.ts`, `apps/api/test/unit/client-ip.test.ts` |
 | Secret handling in Git | `.env` and `.env.*` are ignored, `.env.example` holds only local values | `.gitignore`, `.env.example` |
 | Lint gates | `no-explicit-any`, `ts-ignore` and `no-floating-promises` are errors | `eslint.config.mjs` |
 | CI gates | Pinned action SHAs, frozen lockfile, `pnpm audit --audit-level=high`, role bootstrap, migrations, `pnpm verify`, integration tests on Testcontainers, Playwright with Caddy, gitleaks on Git history and Compose smoke | `.github/workflows/ci.yml` |
@@ -69,7 +74,6 @@ Out of scope: the developer laptop, GitHub, the hosting provider, customer netwo
 | Area | Control | Task |
 | --- | --- | --- |
 | Passwords | argon2id with tuned parameters, 12-character minimum, common-password blocklist, generic replies, hashed single-use tokens | T-101 |
-| Sessions | Server-side sessions in `HttpOnly`, `Secure`, `SameSite=Lax` cookies, rotation at login, CSRF token, `Origin` check, idle and absolute expiry, Redis throttling | T102 |
 | Authorization | Deny-by-default guard, explicit access decorator on every route, shared role-to-permission map, object-level checks in services | T-105 |
 | Tenant lookup | `sf_lookup` `NOLOGIN` role owning narrow `SECURITY DEFINER` lookup functions with fixed `search_path`, restricted rows and columns, `EXECUTE` only for `sf_app` | T-104, ADR-0010 |
 | Members and invites | Role rules, last-owner protection under concurrency, hashed expiring invitations | T-106, T-107 |
@@ -95,7 +99,7 @@ Ranks match `docs/PLAN.md` section F. Status is what the repository enforces on 
 | 1 | Cross-tenant read or write | Two seeded organizations across every endpoint and socket event, expect 404 and no data change; raw `sf_app` query without context returns no rows | Partial: database proof exists for two tables in `packages/database/test/integration/tenancy.test.ts`; endpoint and socket tests are planned (T-104, T-105, T-303) |
 | 2 | Internal note leaks | Plant a marker in a note; assert it never appears in portal, widget, public API, socket, email, webhook or AI output | Not implemented; messaging starts in T-203, leak suites follow in T-303, T-503, T-702 |
 | 3 | Broken role checks | Generated matrix of each role against each endpoint | Not implemented; T-105, T-106 |
-| 4 | Session or token theft and reuse | Reuse reset, invite and magic tokens; use a session after logout or role removal; check cookie flags | Not implemented; T-101, T-102, T-103, T-106, T-502 |
+| 4 | Session or token theft and reuse | Reuse reset, invite and magic tokens; use a session after logout or role removal; check cookie flags | Partial: T-101 register/verify and T-102 login/session/logout/CSRF/expiry tests exist in `apps/api/test/integration/`; reset, invite, magic links and role removal are planned (T-103, T-106, T-502) |
 | 5 | Stored XSS | Payload corpus in every text field, rendered in Playwright, assert no script runs | Not implemented; UI text fields arrive with T-109, CSP with T-601 |
 | 6 | SSRF through webhooks | Loopback, metadata, private ranges, IPv6 forms and DNS rebinding with a fake resolver | Not implemented; T-902 |
 | 7 | Malicious upload | Wrong magic bytes, oversize files, traversal names, EICAR file when ClamAV is on | Not implemented; T-501 |
@@ -103,12 +107,12 @@ Ranks match `docs/PLAN.md` section F. Status is what the repository enforces on 
 
 ## Gaps and open items
 
-- No authentication exists yet. All endpoints are `/health/live` and `/health/ready`, and the API serves OpenAPI at `/docs`, which Caddy proxies publicly (`infra/caddy/Caddyfile`). Decide before release whether `/docs` stays reachable; T-601 covers headers and limits.
+- Only health, docs and the `/api/v1/auth` endpoints exist. The API serves OpenAPI at `/docs`, which Caddy proxies publicly (`infra/caddy/Caddyfile`). Decide before release whether `/docs` stays reachable; T-601 covers headers and limits.
 - The database connection string the API uses in development has no separate least-privilege check beyond the roles in `bootstrap-roles.ts`. The T-104 test set must keep proving `sf_app` cannot create objects or use lookup functions directly.
 - Redis and Mailpit have no authentication in `infra/compose/dev.yml`. They are bound to `localhost`; production settings are planned in T-604.
 - Development Compose defaults (`POSTGRES_PASSWORD`, `SF_*_PASSWORD` in `.env.example`) are local values only. T-604 requires no default passwords outside the demo seed.
-- Rate limiting, CSP, security headers and origin checks are not built. Until T-102 and T-601, treat the API as reachable without abuse controls.
-- `POST /api/v1/auth/register` and `POST /api/v1/auth/resend-verification` are not rate limited until T-102 builds throttling; treat them as open to abuse until then.
+- Auth throttling and Origin checks exist for auth endpoints; CSP, security headers and rate limits on other sensitive routes are planned in T-601.
+- During an attack, a user on a new device (no known-device cookie) can be delayed by the per-account ceiling until the window expires; see ADR-0012.
 - The only isolation proof covers `organizations` and `tenant_test_items`. Every new tenant table needs the RLS coverage test from T-104 and its own isolation tests.
 - Lookup functions are planned, not built. Until T-104, no `SECURITY DEFINER` function exists, and none may be added without the `sf_lookup` design in `docs/adr/0010-lookup-role.md`.
 
