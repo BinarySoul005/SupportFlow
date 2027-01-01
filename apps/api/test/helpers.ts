@@ -6,6 +6,13 @@ export const testDatabaseUrl =
 
 export const unreachableDatabaseUrl = 'postgresql://sf_app@127.0.0.1:1/supportflow';
 
-export function envFor(databaseUrl: string): Env {
-  return loadEnv({ DATABASE_URL: databaseUrl });
+export function envFor(
+  databaseUrl: string,
+  overrides: Partial<Record<keyof Env, string | number>> = {},
+): Env {
+  const source: NodeJS.ProcessEnv = { DATABASE_URL: databaseUrl };
+  for (const [key, value] of Object.entries(overrides)) {
+    source[key] = String(value);
+  }
+  return loadEnv(source);
 }
