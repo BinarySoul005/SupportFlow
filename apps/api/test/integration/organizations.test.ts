@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
+import { Client } from 'pg';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RESERVED_ORGANIZATION_SLUGS } from '@supportflow/contracts';
@@ -12,6 +13,7 @@ import {
   createTestApp,
   FakePasswordHasher,
   loginRequest,
+  migratorUrl,
   queryDb,
   queryTenant,
   seedMembership,
@@ -21,6 +23,9 @@ import {
   truncateTenancy,
 } from '../auth-test-utils.js';
 import { TEST_ORIGIN } from '../helpers.js';
+
+const adminDatabaseUrl =
+  process.env.ADMIN_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/supportflow';
 
 interface OrganizationBody {
   id: string;
@@ -160,6 +165,47 @@ describe('organizations, memberships and tenant guard', () => {
       const otherMe = await api(app).get('/api/v1/auth/me').set(cookieHeader(other.cookie));
       expect((otherMe.body as { memberships: unknown[] }).memberships).toEqual([]);
     } finally {
+      await app.close();
+    }
+  });
+
+  it('rolls back the organization when the owner membership insert fails', async () => {
+    const app = await createTestApp({}, { passwordHasher: hasher });
+    const client = new Client({ connectionString: migratorUrl });
+    await client.connect();
+    try {
+      await client.query(
+        "CREATE OR REPLACE FUNCTION public._t104_fail_membership_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced membership insert failure'; END; $$",
+      );
+      await client.query(
+        'CREATE TRIGGER _t104_fail_membership_insert BEFORE INSERT ON memberships FOR EACH ROW EXECUTE FUNCTION public._t104_fail_membership_insert()',
+      );
+
+      const owner = await loginAgent(app, 'rollback-owner@example.com');
+      const slug = `rollback-${randomUUID().slice(0, 8)}`;
+      const res = await postOrg(app, owner, { name: 'Rollback Org', slug });
+      expect(res.status).toBe(500);
+
+      const admin = new Client({ connectionString: adminDatabaseUrl });
+      await admin.connect();
+      try {
+        const rows = await admin.query<{ count: number }>(
+          'SELECT count(*)::int AS count FROM organizations WHERE slug = $1',
+          [slug],
+        );
+        expect(rows.rows[0]?.count).toBe(0);
+      } finally {
+        await admin.end();
+      }
+
+      const me = await api(app).get('/api/v1/auth/me').set(cookieHeader(owner.cookie));
+      expect((me.body as { memberships: unknown[] }).memberships).toEqual([]);
+    } finally {
+      await client.query(
+        'DROP TRIGGER IF EXISTS _t104_fail_membership_insert ON memberships',
+      );
+      await client.query('DROP FUNCTION IF EXISTS public._t104_fail_membership_insert()');
+      await client.end();
       await app.close();
     }
   });
