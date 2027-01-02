@@ -13,7 +13,7 @@ Check a box only when all its acceptance criteria pass.
 - [x] T-101
 - [x] T-102
 - [x] T-103
-- [ ] T-104
+- [x] T-104
 - [ ] T-105
 - [ ] T-106
 - [ ] T-107
