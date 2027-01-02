@@ -69,6 +69,28 @@ export const organizationRoleSchema = z.enum(['owner', 'admin', 'agent']);
 
 export type OrganizationRole = z.infer<typeof organizationRoleSchema>;
 
+export const permissionSchema = z.enum(['organization:read', 'organization:update']);
+
+export type Permission = z.infer<typeof permissionSchema>;
+
+export const rolePermissions: Readonly<Record<OrganizationRole, readonly Permission[]>> = {
+  owner: ['organization:read', 'organization:update'],
+  admin: ['organization:read', 'organization:update'],
+  agent: ['organization:read'],
+};
+
+export function roleHasPermission(role: OrganizationRole, permission: Permission): boolean {
+  return rolePermissions[role].includes(permission);
+}
+
+export const accessRuleSchema = z.union([
+  z.literal('Public'),
+  z.literal('Session'),
+  permissionSchema,
+]);
+
+export type AccessRule = z.infer<typeof accessRuleSchema>;
+
 export const membershipSummarySchema = z.object({
   organizationId: z.uuid(),
   role: organizationRoleSchema,

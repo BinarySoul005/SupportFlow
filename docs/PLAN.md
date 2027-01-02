@@ -433,7 +433,7 @@ A versioned REST API under `/api/v1` handles every write; OpenAPI is generated f
 
 ### Conventions
 
-- **Access codes:** `Public`; `Session` (any signed-in principal); `Agent`, `Admin`, `Owner` (staff role or higher); `Contact` (customer, own records only); `Key:scope` (API key); `Visitor` (widget token).
+- **Access codes:** `Public`; `Session` (any signed-in principal); `Agent`, `Admin`, `Owner` (staff role or higher); `Contact` (customer, own records only); `Key:scope` (API key); `Visitor` (widget token). Routes declare their rule with `@Access`; a route without a declaration is denied. Current staff permissions are mapped from roles in `packages/contracts`: `organization:read` and `organization:update` (owner and admin have both, agent has read only). See `docs/adr/0015-permission-map-and-default-deny.md`.
 - **Common errors, not repeated below:** 400 invalid input, 401 unauthenticated, 403 missing permission or bad CSRF token, 404 missing or owned by another tenant, 429 rate limited, 500 with a request id.
 - **Error body:** RFC 9457 problem details: `type`, `title`, `status`, `code`, `detail`, `errors[]`, `requestId`.
 - **Lists:** `?cursor=&limit=` (maximum 100) return `{ data, nextCursor }`.

@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import {
   RESERVED_ORGANIZATION_SLUGS,
   organizationSettingsSchema,
@@ -126,9 +126,6 @@ export class OrganizationsService {
 
   async update(input: UpdateOrganizationRequest): Promise<OrganizationResponse> {
     const tenant = this.tenantContext.require();
-    if (tenant.role !== 'owner' && tenant.role !== 'admin') {
-      throw new ForbiddenException({ message: 'Admin role required', code: 'FORBIDDEN' });
-    }
     const settingsJson = input.settings === undefined ? null : JSON.stringify(input.settings);
     const rows = await this.databaseProvider.db.withTenant(tenant.organizationId, (tx) =>
       tx.$queryRaw<UpdatedOrganizationRow[]>`

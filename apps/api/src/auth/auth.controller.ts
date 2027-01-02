@@ -8,7 +8,6 @@ import {
   Post,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import type { CookieOptions, Request, Response } from 'express';
 import {
@@ -29,6 +28,7 @@ import type {
   ResetPasswordRequest,
   VerifyEmailRequest,
 } from '@supportflow/contracts';
+import { Access } from '../access/access.decorator.js';
 import { clientIpFor, TRUSTED_PROXIES } from '../common/http/client-ip.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
 import { requireAuth } from './auth-context.js';
@@ -39,7 +39,6 @@ import type { AuthConfig } from './auth.tokens.js';
 import { SESSION_COOKIE_NAME, readCookie } from './cookies.js';
 import { DEVICE_COOKIE_NAME } from './device-cookie.js';
 import { PasswordResetService } from './password-reset.service.js';
-import { SessionGuard } from './session.guard.js';
 import { SESSION_ABSOLUTE_MS } from './session.service.js';
 
 @Controller('api/v1/auth')
@@ -62,6 +61,7 @@ export class AuthController {
 
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
+  @Access('Public')
   async register(
     @Body(new ZodValidationPipe(registerRequestSchema)) body: RegisterRequest,
     @Req() request: Request,
@@ -71,6 +71,7 @@ export class AuthController {
 
   @Post('verify-email')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @Access('Public')
   async verifyEmail(
     @Body(new ZodValidationPipe(verifyEmailRequestSchema)) body: VerifyEmailRequest,
   ): Promise<void> {
@@ -79,6 +80,7 @@ export class AuthController {
 
   @Post('resend-verification')
   @HttpCode(HttpStatus.ACCEPTED)
+  @Access('Public')
   async resendVerification(
     @Body(new ZodValidationPipe(resendVerificationRequestSchema)) body: ResendVerificationRequest,
     @Req() request: Request,
@@ -91,6 +93,7 @@ export class AuthController {
 
   @Post('password/forgot')
   @HttpCode(HttpStatus.ACCEPTED)
+  @Access('Public')
   async forgotPassword(
     @Body(new ZodValidationPipe(forgotPasswordRequestSchema)) body: ForgotPasswordRequest,
     @Req() request: Request,
@@ -103,6 +106,7 @@ export class AuthController {
 
   @Post('password/reset')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @Access('Public')
   async resetPassword(
     @Body(new ZodValidationPipe(resetPasswordRequestSchema)) body: ResetPasswordRequest,
     @Req() request: Request,
@@ -115,6 +119,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Access('Public')
   async login(
     @Body(new ZodValidationPipe(loginRequestSchema)) body: LoginRequest,
     @Req() request: Request,
@@ -139,7 +144,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(SessionGuard)
+  @Access('Session')
   async logout(
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
@@ -150,7 +155,7 @@ export class AuthController {
 
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(SessionGuard)
+  @Access('Session')
   async logoutAll(
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
@@ -160,7 +165,7 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(SessionGuard)
+  @Access('Session')
   async me(@Req() request: AuthenticatedRequest): Promise<MeResponse> {
     return this.authService.me(requireAuth(request));
   }

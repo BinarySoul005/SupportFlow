@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, NestModule } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, DiscoveryModule } from '@nestjs/core';
+import { AccessGuard } from './access/access.guard.js';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import type { AuthModuleOptions } from './auth/auth.module.js';
@@ -24,6 +25,7 @@ export class AppModule implements NestModule {
         HealthModule.register(env.DATABASE_URL),
         authModule,
         OrganizationsModule.register(authModule),
+        DiscoveryModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ProblemDetailsFilter },
@@ -31,6 +33,7 @@ export class AppModule implements NestModule {
           provide: APP_GUARD,
           useFactory: () => new OriginGuard(parseOrigins(env.ALLOWED_ORIGINS)),
         },
+        { provide: APP_GUARD, useClass: AccessGuard },
         RequestLogMiddleware,
       ],
     };

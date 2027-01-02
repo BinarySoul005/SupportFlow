@@ -7,6 +7,7 @@ import { healthStatusSchema, problemDetailsSchema } from '@supportflow/contracts
 import type { HealthStatus } from '@supportflow/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { Access } from '../../src/access/access.decorator.js';
 import { AppModule } from '../../src/app.module.js';
 import { JsonLogger } from '../../src/common/logging/logger.js';
 import { ZodValidationPipe } from '../../src/common/pipes/zod-validation.pipe.js';
@@ -15,6 +16,7 @@ import { envFor, TEST_ORIGIN, unreachableDatabaseUrl } from '../helpers.js';
 @Controller('probe')
 class ProbeController {
   @Post('status')
+  @Access('Public')
   status(@Body(new ZodValidationPipe(healthStatusSchema)) body: HealthStatus): HealthStatus {
     return body;
   }

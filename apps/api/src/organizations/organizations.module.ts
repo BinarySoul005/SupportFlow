@@ -14,6 +14,7 @@ export class OrganizationsModule {
       imports: [authModule],
       controllers: [OrganizationsController],
       providers: [TenantContext, TenantGuard, TenantContextInterceptor, OrganizationsService],
+      exports: [TenantGuard],
     };
   }
 }
