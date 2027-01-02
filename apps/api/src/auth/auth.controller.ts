@@ -161,7 +161,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(SessionGuard)
-  me(@Req() request: AuthenticatedRequest): MeResponse {
+  async me(@Req() request: AuthenticatedRequest): Promise<MeResponse> {
     return this.authService.me(requireAuth(request));
   }
 }

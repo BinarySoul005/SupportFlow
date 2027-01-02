@@ -12,26 +12,52 @@ const appDatabaseUrl =
 type Organization = {
   id: string;
   slug: string;
+  userId: string;
+  membershipId: string;
 };
 
 let pool: Pool;
 let db: Database;
 
+async function createUser(prefix: string): Promise<string> {
+  const user = await db.transaction((tx) =>
+    tx.user.create({
+      data: {
+        email: `${prefix}-${randomUUID()}@example.com`,
+        passwordHash: 'fake:password',
+        name: prefix,
+      },
+      select: { id: true },
+    }),
+  );
+  return user.id;
+}
+
+async function seedMembership(
+  organizationId: string,
+  userId: string,
+  role: 'owner' | 'admin' | 'agent' = 'agent',
+  status: 'active' | 'suspended' = 'active',
+): Promise<string> {
+  const membership = await db.withTenant(organizationId, (tx) =>
+    tx.membership.create({
+      data: { organizationId, userId, role, status },
+      select: { id: true },
+    }),
+  );
+  return membership.id;
+}
+
 async function createOrganization(prefix: string): Promise<Organization> {
   const id = randomUUID();
   const slug = `${prefix}-${randomUUID()}`;
+  const userId = await createUser(`${prefix}-user`);
   await db.withTenant(id, (tx) => tx.organization.create({ data: { id, name: prefix, slug } }));
-  return { id, slug };
+  const membershipId = await seedMembership(id, userId, 'owner');
+  return { id, slug, userId, membershipId };
 }
 
-async function seedItem(organization: Organization, label: string): Promise<string> {
-  const item = await db.withTenant(organization.id, (tx) =>
-    tx.tenantTestItem.create({ data: { organizationId: organization.id, label } }),
-  );
-  return item.id;
-}
-
-async function countWithoutTenant(table: 'organizations' | 'tenant_test_items'): Promise<number> {
+async function countWithoutTenant(table: 'organizations' | 'memberships'): Promise<number> {
   const result = await pool.query<{ count: number }>(`SELECT count(*)::int AS count FROM ${table}`);
   const count = result.rows[0]?.count;
   if (count === undefined) {
@@ -101,19 +127,22 @@ describe('database roles and privileges', () => {
       /permission denied/i,
     );
   });
+
+  it('drops the T-004 tenant_test_items table', async () => {
+    const table = await pool.query<{ name: string | null }>(
+      "SELECT to_regclass('public.tenant_test_items')::text AS name",
+    );
+    expect(table.rows[0]?.name).toBeNull();
+  });
 });
 
 describe('RLS catalog guards', () => {
-  it('enables and forces RLS with one policy on each tenant table', async () => {
-    const expected = [
+  it('enables and forces RLS on organizations and memberships with the expected policies', async () => {
+    const tables = [
       { table: 'organizations', policy: 'organizations_tenant_isolation', column: 'id' },
-      {
-        table: 'tenant_test_items',
-        policy: 'tenant_test_items_tenant_isolation',
-        column: 'organization_id',
-      },
+      { table: 'memberships', policy: 'memberships_tenant_isolation', column: 'organization_id' },
     ];
-    for (const entry of expected) {
+    for (const entry of tables) {
       const rls = await pool.query<{
         relrowsecurity: boolean;
         relforcerowsecurity: boolean;
@@ -136,10 +165,10 @@ describe('RLS catalog guards', () => {
       }>(
         `SELECT policyname, qual, with_check
          FROM pg_policies
-         WHERE schemaname = 'public' AND tablename = $1`,
-        [entry.table],
+         WHERE schemaname = 'public' AND tablename = $1 AND policyname = $2`,
+        [entry.table, entry.policy],
       );
-      expect(policies.rows.map((row) => row.policyname)).toEqual([entry.policy]);
+      expect(policies.rows).toHaveLength(1);
       const policy = policies.rows[0];
       const columnPattern = new RegExp(`\\b${entry.column} = `);
       expect(policy?.qual).toMatch(/app\.org_id/);
@@ -147,41 +176,98 @@ describe('RLS catalog guards', () => {
       expect(policy?.with_check).toMatch(/app\.org_id/);
       expect(policy?.with_check).toMatch(columnPattern);
     }
+
+    const lookupPolicies = await pool.query<{
+      policyname: string;
+      cmd: string;
+      roles: string[];
+      qual: string | null;
+      with_check: string | null;
+    }>(
+      `SELECT policyname, cmd, roles::text[] AS roles, qual, with_check
+       FROM pg_policies
+       WHERE schemaname = 'public' AND tablename = 'memberships' AND policyname = 'memberships_lookup_active'`,
+    );
+    expect(lookupPolicies.rows).toHaveLength(1);
+    expect(lookupPolicies.rows[0]?.cmd).toBe('SELECT');
+    expect(lookupPolicies.rows[0]?.roles).toEqual(['sf_lookup']);
+    expect(lookupPolicies.rows[0]?.qual).toMatch(/status/);
+    expect(lookupPolicies.rows[0]?.with_check).toBeNull();
   });
 
-  it('has a unique index on organization_id and id', async () => {
-    const index = await pool.query<{ indexdef: string }>(
-      `SELECT indexdef
-       FROM pg_indexes
-       WHERE schemaname = 'public'
-         AND tablename = 'tenant_test_items'
-         AND indexname = 'tenant_test_items_organization_id_id_key'`,
+  it('lists every table with organization_id and fails if RLS is missing', async () => {
+    const tenantTables = await pool.query<{ relname: string }>(
+      `SELECT DISTINCT c.relname
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_attribute a ON a.attrelid = c.oid
+       WHERE n.nspname = 'public'
+         AND c.relkind = 'r'
+         AND a.attname = 'organization_id'
+         AND NOT a.attisdropped
+       ORDER BY c.relname`,
     );
-    const definition = index.rows[0]?.indexdef;
-    expect(definition).toBeDefined();
-    expect(definition).toMatch(/UNIQUE INDEX/);
-    expect(definition).toMatch(/\(organization_id, id\)/);
+    expect(tenantTables.rows.map((row) => row.relname)).toEqual(['memberships']);
+
+    for (const { relname } of tenantTables.rows) {
+      const rls = await pool.query<{
+        relrowsecurity: boolean;
+        relforcerowsecurity: boolean;
+      }>(
+        `SELECT c.relrowsecurity, c.relforcerowsecurity
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relname = $1`,
+        [relname],
+      );
+      expect(rls.rows[0], `${relname} must force RLS`).toEqual({
+        relrowsecurity: true,
+        relforcerowsecurity: true,
+      });
+      const policies = await pool.query<{ policyname: string; qual: string | null }>(
+        `SELECT policyname, qual
+         FROM pg_policies
+         WHERE schemaname = 'public' AND tablename = $1
+           AND qual LIKE '%app.org_id%'`,
+        [relname],
+      );
+      expect(policies.rows.length, `${relname} must have a tenant policy`).toBeGreaterThan(0);
+    }
+  });
+
+  it('has unique indexes on organization_id and id and on organization_id and user_id', async () => {
+    const indexes = await pool.query<{ indexname: string; indexdef: string }>(
+      `SELECT indexname, indexdef
+       FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = 'memberships'`,
+    );
+    const byName = new Map(indexes.rows.map((row) => [row.indexname, row.indexdef]));
+    expect(byName.get('memberships_organization_id_id_key')).toMatch(/UNIQUE INDEX/);
+    expect(byName.get('memberships_organization_id_id_key')).toMatch(/\(organization_id, id\)/);
+    expect(byName.get('memberships_organization_id_user_id_key')).toMatch(/UNIQUE INDEX/);
+    expect(byName.get('memberships_organization_id_user_id_key')).toMatch(
+      /\(organization_id, user_id\)/,
+    );
   });
 });
 
 describe('tenant isolation', () => {
-  it('returns zero organization and item rows when no tenant is set', async () => {
+  it('returns zero organization and membership rows when no tenant is set', async () => {
     const organization = await createOrganization('no-tenant');
-    await seedItem(organization, `no-tenant-${randomUUID()}`);
 
     expect(await countWithoutTenant('organizations')).toBe(0);
-    expect(await countWithoutTenant('tenant_test_items')).toBe(0);
+    expect(await countWithoutTenant('memberships')).toBe(0);
     const rawOrganizations = await pool.query('SELECT id FROM organizations');
     expect(rawOrganizations.rows).toEqual([]);
+    const rawMemberships = await pool.query('SELECT id FROM memberships');
+    expect(rawMemberships.rows).toEqual([]);
 
-    const visible = await db.withTenant(organization.id, (tx) =>
-      tx.tenantTestItem.findMany({ where: { organizationId: organization.id } }),
-    );
+    const visible = await db.withTenant(organization.id, (tx) => tx.membership.findMany());
     expect(visible).toHaveLength(1);
     expect(visible[0]?.organizationId).toBe(organization.id);
 
     expect(await countWithoutTenant('organizations')).toBe(0);
-    expect(await countWithoutTenant('tenant_test_items')).toBe(0);
+    expect(await countWithoutTenant('memberships')).toBe(0);
   });
 
   it("blocks org A from reading org B's organization row", async () => {
@@ -240,10 +326,9 @@ describe('tenant isolation', () => {
     expect(otherRow).toBeNull();
   });
 
-  it("blocks org A from cascade-deleting org B's items through organizations", async () => {
+  it("blocks org A from cascade-deleting org B's memberships through organizations", async () => {
     const orgA = await createOrganization('org-delete-a');
     const orgB = await createOrganization('org-delete-b');
-    const itemB = await seedItem(orgB, `b-cascade-${randomUUID()}`);
 
     const result = await db.withTenant(orgA.id, (tx) =>
       tx.organization.deleteMany({ where: { id: orgB.id } }),
@@ -255,68 +340,82 @@ describe('tenant isolation', () => {
     );
     expect(orgBRow?.id).toBe(orgB.id);
 
-    const itemsB = await db.withTenant(orgB.id, (tx) =>
-      tx.tenantTestItem.findMany({ where: { id: itemB } }),
+    const membershipsB = await db.withTenant(orgB.id, (tx) =>
+      tx.membership.findMany({ where: { id: orgB.membershipId } }),
     );
-    expect(itemsB).toHaveLength(1);
+    expect(membershipsB).toHaveLength(1);
   });
 
   it('rejects an invalid organization id before opening a transaction', async () => {
-    await expect(db.withTenant('not-a-uuid', (tx) => tx.tenantTestItem.findMany())).rejects.toThrow(
+    await expect(db.withTenant('not-a-uuid', (tx) => tx.membership.findMany())).rejects.toThrow(
       'Invalid organization id',
     );
   });
 
-  it('blocks org A from reading, inserting, updating, or deleting org B rows', async () => {
+  it('rejects organization settings that are not JSON objects', async () => {
+    const org = await createOrganization('settings-check');
+    await expect(
+      db.withTenant(org.id, (tx) =>
+        tx.$executeRaw`UPDATE organizations SET settings = '"not-an-object"'::jsonb WHERE id = ${org.id}::uuid`,
+      ),
+    ).rejects.toThrow(/organizations_settings_object_check|check constraint/i);
+  });
+
+  it('blocks org A from reading, inserting, updating, or deleting org B memberships', async () => {
     const orgA = await createOrganization('org-a');
     const orgB = await createOrganization('org-b');
-    const seedA = await seedItem(orgA, `a-seed-${randomUUID()}`);
-    const seedB = await seedItem(orgB, `b-seed-${randomUUID()}`);
+    const extraUserId = await createUser('extra-member');
+    const seedA = await seedMembership(orgA.id, extraUserId, 'agent');
+    const seedB = await seedMembership(orgB.id, extraUserId, 'agent');
 
-    const visibleToA = await db.withTenant(orgA.id, (tx) => tx.tenantTestItem.findMany());
+    const visibleToA = await db.withTenant(orgA.id, (tx) => tx.membership.findMany());
     expect(visibleToA.length).toBeGreaterThan(0);
     expect(visibleToA.every((row) => row.organizationId === orgA.id)).toBe(true);
     expect(visibleToA.some((row) => row.id === seedB)).toBe(false);
     expect(visibleToA.some((row) => row.id === seedA)).toBe(true);
 
     const bRowsVisibleToA = await db.withTenant(orgA.id, (tx) =>
-      tx.tenantTestItem.findMany({ where: { organizationId: orgB.id } }),
+      tx.membership.findMany({ where: { organizationId: orgB.id } }),
     );
     expect(bRowsVisibleToA).toEqual([]);
 
     const updateResult = await db.withTenant(orgA.id, (tx) =>
-      tx.tenantTestItem.updateMany({
+      tx.membership.updateMany({
         where: { id: seedB },
-        data: { label: 'updated-by-a' },
+        data: { role: 'owner' },
       }),
     );
     expect(updateResult.count).toBe(0);
 
     const deleteResult = await db.withTenant(orgA.id, (tx) =>
-      tx.tenantTestItem.deleteMany({ where: { id: seedB } }),
+      tx.membership.deleteMany({ where: { id: seedB } }),
     );
     expect(deleteResult.count).toBe(0);
 
+    const anotherUserId = await createUser('inserted-member');
     await expect(
       db.withTenant(orgA.id, (tx) =>
-        tx.tenantTestItem.create({
-          data: { organizationId: orgB.id, label: 'inserted-by-a' },
+        tx.membership.create({
+          data: { organizationId: orgB.id, userId: anotherUserId, role: 'owner' },
         }),
       ),
     ).rejects.toThrow(/row-level security|permission denied/i);
 
     const bRowsVisibleToB = await db.withTenant(orgB.id, (tx) =>
-      tx.tenantTestItem.findMany({ where: { id: seedB } }),
+      tx.membership.findMany({ where: { id: seedB } }),
     );
     expect(bRowsVisibleToB).toHaveLength(1);
-    expect(bRowsVisibleToB[0]?.label).toMatch(/^b-seed-/);
+    expect(bRowsVisibleToB[0]?.role).toBe('agent');
+
+    const aRaw = await db.withTenant(orgA.id, (tx) =>
+      tx.$queryRaw<Array<{ role: string }>>`SELECT role FROM memberships WHERE id = ${seedA}::uuid`,
+    );
+    expect(aRaw).toEqual([{ role: 'agent' }]);
   });
 
   it('keeps 100 interleaved tenant requests separate', async () => {
     const orgA = await createOrganization('interleave-a');
     const orgB = await createOrganization('interleave-b');
-    await seedItem(orgA, `interleave-a-seed-${randomUUID()}`);
-    await seedItem(orgB, `interleave-b-seed-${randomUUID()}`);
 
     const requests = Array.from({ length: 100 }, (_, index) => {
       const organization = index % 2 === 0 ? orgA : orgB;
@@ -327,12 +426,16 @@ describe('tenant isolation', () => {
         `;
         expect(setting[0]?.current_org).toBe(organization.id);
 
-        const rows = await tx.tenantTestItem.findMany();
+        const rows = await tx.membership.findMany();
         expect(rows.length).toBeGreaterThan(0);
         expect(rows.every((row) => row.organizationId === organization.id)).toBe(true);
 
-        const created = await tx.tenantTestItem.create({
-          data: { organizationId: organization.id, label },
+        const user = await tx.user.create({
+          data: { email: `${label}-${randomUUID()}@example.com`, passwordHash: 'fake:password', name: label },
+          select: { id: true },
+        });
+        const created = await tx.membership.create({
+          data: { organizationId: organization.id, userId: user.id, role: 'agent' },
         });
         expect(created.organizationId).toBe(organization.id);
         return created.id;
@@ -343,14 +446,14 @@ describe('tenant isolation', () => {
     expect(new Set(createdIds).size).toBe(100);
 
     const rowsA = await db.withTenant(orgA.id, (tx) =>
-      tx.tenantTestItem.findMany({ where: { organizationId: orgA.id } }),
+      tx.membership.findMany({ where: { organizationId: orgA.id } }),
     );
     const rowsB = await db.withTenant(orgB.id, (tx) =>
-      tx.tenantTestItem.findMany({ where: { organizationId: orgB.id } }),
+      tx.membership.findMany({ where: { organizationId: orgB.id } }),
     );
     expect(rowsA).toHaveLength(51);
     expect(rowsB).toHaveLength(51);
-    expect(await countWithoutTenant('tenant_test_items')).toBe(0);
+    expect(await countWithoutTenant('memberships')).toBe(0);
     expect(await countWithoutTenant('organizations')).toBe(0);
   }, 30000);
 });

@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import type { AuthModuleOptions } from './auth/auth.module.js';
+import { OrganizationsModule } from './organizations/organizations.module.js';
 import { OriginGuard, parseOrigins } from './common/guards/origin.guard.js';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
@@ -15,12 +16,14 @@ import type { Env } from './config/env.js';
 @Module({})
 export class AppModule implements NestModule {
   static register(env: Env, logger: JsonLogger, options: AuthModuleOptions = {}): DynamicModule {
+    const authModule = AuthModule.register(env.DATABASE_URL, env, options);
     return {
       module: AppModule,
       imports: [
         LoggerModule.register(logger),
         HealthModule.register(env.DATABASE_URL),
-        AuthModule.register(env.DATABASE_URL, env, options),
+        authModule,
+        OrganizationsModule.register(authModule),
       ],
       providers: [
         { provide: APP_FILTER, useClass: ProblemDetailsFilter },

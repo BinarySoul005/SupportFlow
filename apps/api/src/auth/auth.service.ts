@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
+import { organizationRoleSchema } from '@supportflow/contracts';
 import type { MeResponse } from '@supportflow/contracts';
 import { CLOCK } from '../common/clock.js';
 import type { Clock } from '../common/clock.js';
@@ -256,10 +257,14 @@ export class AuthService implements OnModuleInit {
     await this.sessions.revokeAllForUser(auth.userId);
   }
 
-  me(auth: AuthContext): MeResponse {
+  async me(auth: AuthContext): Promise<MeResponse> {
+    const memberships = await this.databaseProvider.db.lookupUserMemberships(auth.userId);
     return {
       principal: auth.user,
-      memberships: [],
+      memberships: memberships.map((membership) => ({
+        organizationId: membership.organizationId,
+        role: organizationRoleSchema.parse(membership.role),
+      })),
       csrfToken: deriveCsrfToken(auth.rawToken),
     };
   }

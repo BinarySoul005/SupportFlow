@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
@@ -60,6 +61,87 @@ export async function truncateAuth(): Promise<void> {
   await queryDb('TRUNCATE TABLE sessions, auth_tokens, users CASCADE');
 }
 
+export async function truncateTenancy(): Promise<void> {
+  await queryDb('TRUNCATE TABLE memberships, organizations, sessions, auth_tokens, users CASCADE');
+}
+
+export interface SeededOrganization {
+  id: string;
+  slug: string;
+}
+
+export async function seedOrganization(
+  slug: string,
+  name: string = 'Test Org',
+): Promise<SeededOrganization> {
+  const id = randomUUID();
+  const client = new Client({ connectionString: migratorUrl });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.org_id', $1, true)", [id]);
+    await client.query('INSERT INTO organizations (id, name, slug) VALUES ($1, $2, $3)', [
+      id,
+      name,
+      slug,
+    ]);
+    await client.query('COMMIT');
+    return { id, slug };
+  } catch (error: unknown) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function seedMembership(
+  organizationId: string,
+  userId: string,
+  role: 'owner' | 'admin' | 'agent' = 'agent',
+  status: 'active' | 'suspended' = 'active',
+): Promise<string> {
+  const id = randomUUID();
+  const client = new Client({ connectionString: migratorUrl });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.org_id', $1, true)", [organizationId]);
+    await client.query(
+      'INSERT INTO memberships (id, organization_id, user_id, role, status) VALUES ($1, $2, $3, $4, $5)',
+      [id, organizationId, userId, role, status],
+    );
+    await client.query('COMMIT');
+    return id;
+  } catch (error: unknown) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function queryTenant<T extends QueryResultRow>(
+  organizationId: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const client = new Client({ connectionString: migratorUrl });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.org_id', $1, true)", [organizationId]);
+    const result = await client.query<T>(sql, params);
+    await client.query('COMMIT');
+    return result.rows;
+  } catch (error: unknown) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
 export async function clearRateLimits(): Promise<void> {
   const redis = new Redis(TEST_REDIS_URL, { maxRetriesPerRequest: 1 });
   try {
@@ -109,6 +191,7 @@ export async function createTestApp(
 export function api(app: INestApplication<Server>) {
   return {
     post: (path: string) => request(app.getHttpServer()).post(path).set('Origin', TEST_ORIGIN),
+    patch: (path: string) => request(app.getHttpServer()).patch(path).set('Origin', TEST_ORIGIN),
     get: (path: string) => request(app.getHttpServer()).get(path),
   };
 }

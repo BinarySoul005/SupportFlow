@@ -19,6 +19,7 @@ import { PasswordResetService } from './password-reset.service.js';
 import { RateLimitService } from './rate-limit.service.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionService } from './session.service.js';
+import { VerifiedUserService } from './verified-user.js';
 
 export interface AuthModuleOptions {
   clock?: Clock;
@@ -68,6 +69,17 @@ export class AuthModule {
         SessionGuard,
         AuthService,
         PasswordResetService,
+        VerifiedUserService,
+      ],
+      exports: [
+        DatabaseProvider,
+        RedisService,
+        CLOCK,
+        SessionService,
+        SessionGuard,
+        RateLimitService,
+        VerifiedUserService,
+        TRUSTED_PROXIES,
       ],
     };
   }

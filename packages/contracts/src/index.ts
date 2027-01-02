@@ -65,9 +65,13 @@ export const resetPasswordRequestSchema = z.object({
 
 export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
 
+export const organizationRoleSchema = z.enum(['owner', 'admin', 'agent']);
+
+export type OrganizationRole = z.infer<typeof organizationRoleSchema>;
+
 export const membershipSummarySchema = z.object({
   organizationId: z.uuid(),
-  role: z.string(),
+  role: organizationRoleSchema,
 });
 
 export const meResponseSchema = z.object({
@@ -77,6 +81,72 @@ export const meResponseSchema = z.object({
 });
 
 export type MeResponse = z.infer<typeof meResponseSchema>;
+
+export const organizationSlugSchema = z
+  .string()
+  .min(3)
+  .max(63)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Slug must use lowercase letters, digits and single hyphens',
+  );
+
+export const RESERVED_ORGANIZATION_SLUGS: ReadonlySet<string> = new Set([
+  'api',
+  'auth',
+  'app',
+  'admin',
+  'www',
+  'portal',
+  'docs',
+  'health',
+  'support',
+  'help',
+  'status',
+  'login',
+  'signup',
+  'billing',
+  'widget',
+  'public',
+  'static',
+  'assets',
+]);
+
+export const organizationSettingsSchema = z.record(z.string(), z.unknown());
+
+export const createOrganizationRequestSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  slug: organizationSlugSchema,
+});
+
+export type CreateOrganizationRequest = z.infer<typeof createOrganizationRequestSchema>;
+
+export const updateOrganizationRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    aiEnabled: z.boolean().optional(),
+    settings: organizationSettingsSchema.optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.name !== undefined || value.aiEnabled !== undefined || value.settings !== undefined,
+    { error: 'At least one field is required' },
+  );
+
+export type UpdateOrganizationRequest = z.infer<typeof updateOrganizationRequestSchema>;
+
+export const organizationSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  aiEnabled: z.boolean(),
+  settings: organizationSettingsSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export type OrganizationResponse = z.infer<typeof organizationSchema>;
 
 export const healthStatusSchema = z.object({
   status: z.literal('ok'),

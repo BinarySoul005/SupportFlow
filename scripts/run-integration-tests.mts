@@ -65,23 +65,15 @@ async function main(): Promise<void> {
       SF_APP_PASSWORD: APP_PASSWORD,
     });
 
-    run(
-      process.execPath,
-      [
-        path.join(ROOT, 'node_modules/prisma/build/index.js'),
-        'migrate',
-        'deploy',
-        '--config',
-        path.join(ROOT, 'packages/database/prisma.config.ts'),
-      ],
-      {
-        ...process.env,
-        MIGRATION_DATABASE_URL: migratorUrl,
-      },
-    );
+    run(process.execPath, [path.join(ROOT, 'packages/database/scripts/migrate.ts')], {
+      ...process.env,
+      ADMIN_DATABASE_URL: adminUrl,
+      MIGRATION_DATABASE_URL: migratorUrl,
+    });
 
     runIntegrationTests({
       ...process.env,
+      ADMIN_DATABASE_URL: adminUrl,
       TEST_DATABASE_URL: appUrl,
       APP_DATABASE_URL: appUrl,
       MIGRATION_DATABASE_URL: migratorUrl,

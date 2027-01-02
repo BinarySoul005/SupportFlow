@@ -7,6 +7,12 @@ const TRANSACTION_TIMEOUT_MS = 10000;
 
 export type TenantTransaction = Prisma.TransactionClient;
 
+export interface UserMembershipLookup {
+  membershipId: string;
+  organizationId: string;
+  role: string;
+}
+
 function assertUuid(value: string): void {
   if (!UUID_PATTERN.test(value)) {
     throw new Error('Invalid organization id');
@@ -34,6 +40,26 @@ export class Database {
       },
       { maxWait: TRANSACTION_TIMEOUT_MS, timeout: TRANSACTION_TIMEOUT_MS },
     );
+  }
+
+  async withTenantOnTransaction<T>(
+    tx: TenantTransaction,
+    organizationId: string,
+    callback: (tx: TenantTransaction) => Promise<T>,
+  ): Promise<T> {
+    assertUuid(organizationId);
+    await tx.$queryRaw`SELECT set_config('app.org_id', ${organizationId}, true)`;
+    return callback(tx);
+  }
+
+  async lookupUserMemberships(userId: string): Promise<UserMembershipLookup[]> {
+    if (!UUID_PATTERN.test(userId)) {
+      throw new Error('Invalid user id');
+    }
+    return this.prisma.$queryRaw<UserMembershipLookup[]>`
+      SELECT membership_id AS "membershipId", organization_id AS "organizationId", role
+      FROM public.lookup_user_memberships(${userId}::uuid)
+    `;
   }
 
   async transaction<T>(callback: (tx: TenantTransaction) => Promise<T>): Promise<T> {

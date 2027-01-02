@@ -19,7 +19,10 @@ Option 3.
 Role and ownership:
 - `sf_lookup` is created with `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`.
 - `sf_lookup` owns the lookup functions and no tables. A table owner can be exempt from RLS when `FORCE` is not set, so `sf_lookup` must never own a table.
-- The migration runs as `sf_migrator`. To transfer function ownership, the migration grants `sf_lookup` to `sf_migrator` `WITH INHERIT FALSE, SET TRUE`, and grants `CREATE` on the schema to `sf_lookup` only for that step. After `ALTER FUNCTION ... OWNER TO sf_lookup`, the migration revokes `CREATE` on the schema from `sf_lookup` and revokes the temporary `sf_lookup` membership from `sf_migrator`. No role keeps that grant or membership after the migration.
+- Bootstrap creates `sf_lookup` with `NOLOGIN` and no membership grants.
+- The migration runs as `sf_migrator`. The admin migration wrapper `packages/database/scripts/migrate.ts` connects with `ADMIN_DATABASE_URL`, grants `sf_lookup` to `sf_migrator` `WITH INHERIT FALSE, SET TRUE` before `prisma migrate deploy`, and revokes it in `finally` after the command, including when the migration fails. Local scripts, CI and Testcontainers all use the wrapper. The migration itself does not grant or revoke role membership, because after the ownership transfer `sf_migrator` is not the owner and a `REVOKE` would not remove the admin grant.
+- The migration grants `CREATE` on schema `public` to `sf_lookup` only for the ownership-transfer step and revokes it after `ALTER FUNCTION ... OWNER TO sf_lookup`. No role keeps that schema grant or an `sf_lookup` membership after the migration.
+- `EXECUTE` is revoked from `PUBLIC` and granted to `sf_app` before the ownership transfer, while `sf_migrator` still owns the function. After the transfer `sf_migrator` is no longer the owner and a `REVOKE` would only warn.
 - `sf_app` is never a member of `sf_lookup`.
 
 Access:
@@ -27,11 +30,11 @@ Access:
 - Grants to `sf_lookup` are column-level `SELECT` on the minimum columns. No table-wide `SELECT`, no `INSERT`, `UPDATE` or `DELETE`.
 - Each function sets a fixed `search_path` (for example `SET search_path = public, pg_temp`), returns only the minimal columns the caller needs, and does not take table names or raw SQL as input.
 - `EXECUTE` is revoked from `PUBLIC` and granted to `sf_app` only. Functions run as `sf_lookup`, so RLS applies with the `sf_lookup` policies; no role has `BYPASSRLS`.
-- T-104 tests prove the design. `sf_lookup` cannot log in and has no `CREATE` on any schema after migration. `sf_app` cannot `SET ROLE sf_lookup` and cannot read other tenants' rows directly. `PUBLIC` cannot execute the lookup functions.
+- T-104 tests prove the design. `sf_lookup` cannot log in and has no `CREATE` on any schema after migration. `sf_app` cannot `SET ROLE sf_lookup` and cannot read other tenants' rows directly. `PUBLIC` cannot execute the lookup functions. The final state has no `sf_lookup` membership on `sf_migrator`, and `sf_app` can call the function with no tenant set and receives only the user's active memberships.
 
 ## Consequences
 - Lookup functions are narrow by construction: one role, one policy per lookup table, column grants, fixed `search_path`, minimal return columns.
 - A new lookup needs a migration that adds the policy, the column grant and the function, reviewed like any other schema change.
 - A bug in a lookup function exposes only the rows and columns `sf_lookup` can read, not all tenant data.
 - `sf_migrator` remains subject to `FORCE RLS` and owns the schema; it holds no long-lived membership in `sf_lookup`.
-- The temporary ownership-transfer grants exist only inside the migration transaction and are revoked before it commits.
+- The admin wrapper revokes the temporary `sf_lookup` membership after every run, and the migration revokes the temporary `CREATE` grant before it commits.

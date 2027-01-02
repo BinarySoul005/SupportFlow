@@ -13,6 +13,8 @@ export const RATE_LIMITS = {
   forgotIp: { limit: 10, windowMs: 15 * 60 * 1000 },
   forgotEmail: { limit: 3, windowMs: 15 * 60 * 1000 },
   resetIp: { limit: 10, windowMs: 15 * 60 * 1000 },
+  orgCreateUser: { limit: 5, windowMs: 60 * 60 * 1000 },
+  orgCreateIp: { limit: 10, windowMs: 60 * 60 * 1000 },
 } as const;
 
 const RESERVE_LOGIN_SCRIPT = `
@@ -271,6 +273,20 @@ export class RateLimitService {
       [`sf:rl:reset:ip:${ip}`],
       [RATE_LIMITS.resetIp.limit, RATE_LIMITS.resetIp.windowMs],
     );
+    const result = parseConsumeResult(raw);
+    if (!result.allowed) {
+      throw rateLimited(result.retryAfterMs);
+    }
+  }
+
+  async consumeOrgCreate(userId: string, ip: string): Promise<void> {
+    const keys = [`sf:rl:org-create:ip:${ip}`, `sf:rl:org-create:user:${userId}`];
+    const raw = await this.eval(CONSUME_PAIR_SCRIPT, keys, [
+      RATE_LIMITS.orgCreateIp.limit,
+      RATE_LIMITS.orgCreateIp.windowMs,
+      RATE_LIMITS.orgCreateUser.limit,
+      RATE_LIMITS.orgCreateUser.windowMs,
+    ]);
     const result = parseConsumeResult(raw);
     if (!result.allowed) {
       throw rateLimited(result.retryAfterMs);

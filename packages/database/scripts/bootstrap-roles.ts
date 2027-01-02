@@ -12,7 +12,7 @@ function quoteIdentifier(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
 }
 
-async function configureRole(client: Client, role: string, password: string): Promise<void> {
+async function ensureRole(client: Client, role: string): Promise<void> {
   const existing = await client.query<{ exists: boolean }>(
     'SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text) AS exists',
     [role],
@@ -20,6 +20,10 @@ async function configureRole(client: Client, role: string, password: string): Pr
   if (existing.rows[0]?.exists !== true) {
     await client.query(`CREATE ROLE ${quoteIdentifier(role)}`);
   }
+}
+
+async function configureRole(client: Client, role: string, password: string): Promise<void> {
+  await ensureRole(client, role);
   await client.query(
     `ALTER ROLE ${quoteIdentifier(role)} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`,
   );
@@ -34,6 +38,13 @@ async function configureRole(client: Client, role: string, password: string): Pr
   await client.query(statement);
 }
 
+async function configureLookupRole(client: Client, role: string): Promise<void> {
+  await ensureRole(client, role);
+  await client.query(
+    `ALTER ROLE ${quoteIdentifier(role)} WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`,
+  );
+}
+
 async function main(): Promise<void> {
   const adminDatabaseUrl = requireEnv('ADMIN_DATABASE_URL');
   const migratorPassword = requireEnv('SF_MIGRATOR_PASSWORD');
@@ -44,6 +55,7 @@ async function main(): Promise<void> {
   try {
     await configureRole(client, 'sf_migrator', migratorPassword);
     await configureRole(client, 'sf_app', appPassword);
+    await configureLookupRole(client, 'sf_lookup');
 
     const databaseResult = await client.query<{ name: string }>(
       'SELECT current_database() AS name',
@@ -57,10 +69,12 @@ async function main(): Promise<void> {
     await client.query(`ALTER DATABASE ${quotedDatabase} OWNER TO sf_migrator`);
     await client.query(`REVOKE CREATE ON DATABASE ${quotedDatabase} FROM PUBLIC`);
     await client.query(`REVOKE CREATE ON DATABASE ${quotedDatabase} FROM sf_app`);
+    await client.query(`REVOKE CREATE ON DATABASE ${quotedDatabase} FROM sf_lookup`);
     await client.query(`GRANT CONNECT ON DATABASE ${quotedDatabase} TO sf_app`);
     await client.query('ALTER SCHEMA public OWNER TO sf_migrator');
     await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
     await client.query('REVOKE CREATE ON SCHEMA public FROM sf_app');
+    await client.query('REVOKE CREATE ON SCHEMA public FROM sf_lookup');
     await client.query('GRANT USAGE ON SCHEMA public TO sf_app');
   } finally {
     await client.end();
