@@ -14,7 +14,7 @@ Check a box only when all its acceptance criteria pass.
 - [x] T-102
 - [x] T-103
 - [x] T-104
-- [ ] T-105
+- [x] T-105
 - [ ] T-106
 - [ ] T-107
 - [ ] T-108
